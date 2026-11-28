@@ -269,9 +269,19 @@ namespace TextToSpeech.Speech
                     {
                         if (job.Priority == 1)
                         {
-                            job.Seconds = measureSeconds(result);
-                            job.Counted = true;
-                            readySeconds += job.Seconds;
+                            // A throwing measure must fail this one job, never kill the pump (it would stay "pumping" forever).
+                            try
+                            {
+                                job.Seconds = measureSeconds(result);
+                                job.Counted = true;
+                                readySeconds += job.Seconds;
+                            }
+                            catch (Exception ex)
+                            {
+                                jobs.Remove(job.Key);
+                                job.Tcs.TrySetException(ex);
+                                continue;
+                            }
                         }
                         job.Tcs.TrySetResult(result);
                     }

@@ -187,5 +187,17 @@ namespace TextToSpeech.Core.Tests
             Assert.Equal(4, await waiting);                        // still delivered, not cancelled
             q.Take("now");
         }
+
+        [Fact]
+        public async Task AThrowingMeasure_FailsThatJobOnly_AndTheQueueKeepsWorking()
+        {
+            var q = new SynthesisQueue<int>(100, v => v < 0 ? throw new InvalidOperationException("bad measure") : v);
+
+            q.SetWanted(1, new (string, Func<int>)[] { ("bad", () => -1) });
+            await Assert.ThrowsAsync<InvalidOperationException>(() => q.Demand("bad", () => -1).WaitAsync(TimeSpan.FromSeconds(5)));
+
+            // The pump must still be alive for the next job.
+            Assert.Equal(5, await q.Demand("good", () => 5).WaitAsync(TimeSpan.FromSeconds(5)));
+        }
     }
 }

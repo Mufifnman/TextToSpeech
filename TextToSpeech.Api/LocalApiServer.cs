@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
+using TextToSpeech.Core.Diagnostics;
 
 namespace TextToSpeech.Api
 {
@@ -34,6 +35,12 @@ namespace TextToSpeech.Api
             this.token = token;
             this.runOnUi = runOnUi;
         }
+
+        /// <summary>
+        /// How long a client may take to send its request (headers are already in; this covers the body). A client that
+        /// stalls is dropped so it cannot hold a handler forever. Long polls and event streams are not affected.
+        /// </summary>
+        public TimeSpan RequestReadTimeout { get; set; } = TimeSpan.FromSeconds(10);
 
         public int Port { get; private set; }
         public bool IsRunning => listener?.IsListening == true;
@@ -102,7 +109,12 @@ namespace TextToSpeech.Api
         {
             try
             {
-                var request = await ReadRequestAsync(context.Request);
+                ApiRequest request;
+                using (var readDeadline = CancellationTokenSource.CreateLinkedTokenSource(stopping.Token))
+                {
+                    readDeadline.CancelAfter(RequestReadTimeout);
+                    request = await ReadRequestAsync(context.Request, readDeadline.Token);
+                }
                 if (request.Method == "GET" && request.Path.TrimEnd('/') == "/v1/events")
                 {
                     await StreamEventsAsync(context, request);
@@ -124,8 +136,12 @@ namespace TextToSpeech.Api
                     : await runOnUi(() => router!.HandleAsync(request));
                 await WriteAsync(context.Response, response);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                // PRIVACY: type and route only. The message, query string and body can hold the text being read or the token.
+                string route = "?";
+                try { route = context.Request.HttpMethod + " " + context.Request.Url?.AbsolutePath; } catch (Exception) { /* request already gone */ }
+                if (!stopping.IsCancellationRequested) AppLog.Warn($"API request dropped ({route}): {ex.GetType().Name}");
                 try { context.Response.Abort(); } catch (Exception) { /* connection already gone */ }
             }
         }
@@ -179,7 +195,7 @@ namespace TextToSpeech.Api
             }
         }
 
-        private static async Task<ApiRequest> ReadRequestAsync(HttpListenerRequest req)
+        private static async Task<ApiRequest> ReadRequestAsync(HttpListenerRequest req, CancellationToken cancellationToken)
         {
             var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (string? key in req.Headers.AllKeys)
@@ -199,7 +215,11 @@ namespace TextToSpeech.Api
                 var sb = new StringBuilder();
                 while (sb.Length <= ApiRouter.MaxBodyChars)
                 {
-                    int n = await reader.ReadAsync(buffer, 0, buffer.Length);
+                    // HttpListener's request stream does not reliably honour a token mid-read, so stop WAITING for it instead
+                    // (the caller aborts the connection, which ends the read; its late failure is observed and ignored).
+                    var pending = reader.ReadAsync(buffer.AsMemory()).AsTask();
+                    _ = pending.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                    int n = await pending.WaitAsync(cancellationToken);
                     if (n == 0) break;
                     sb.Append(buffer, 0, n);
                 }

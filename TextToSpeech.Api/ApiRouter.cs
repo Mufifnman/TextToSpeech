@@ -1,3 +1,4 @@
+using TextToSpeech.Core.Diagnostics;
 using System.Text.Json;
 using TextToSpeech.Api.Arbitration;
 
@@ -51,9 +52,11 @@ namespace TextToSpeech.Api
             {
                 return ApiSecurity.Error(400, "bad_json", "Request body is not valid JSON.");
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                // Details stay in the app; do not leak internals over the wire.
+                // Details stay in the app (type and route in the log, never the message, query or body: they can hold read text).
+                AppLog.Warn($"API handler failed ({request.Method} {request.Path}): {ex.GetType().Name}");
+                // Do not leak internals over the wire.
                 return ApiSecurity.Error(500, "internal", "Internal error.");
             }
         }

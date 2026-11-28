@@ -209,7 +209,7 @@ namespace TextToSpeech.Api
                 if (s.State == SessionState.HandedOff && s.Handoff != null && s.Handoff.LeaseExpiresAt <= now)
                 {
                     expired.Add(new ExpiredHandoff(s, s.Handoff.Id, "timeout"));
-                    closedReasons[s.Handoff.Id] = "timeout";
+                    RememberClosed(s.Handoff.Id, "timeout");
                     s.State = SessionState.Active;
                     s.Handoff = null;
                 }
@@ -229,14 +229,25 @@ namespace TextToSpeech.Api
                 if (s.State == SessionState.HandedOff && s.Handoff != null)
                 {
                     closed.Add(new ExpiredHandoff(s, s.Handoff.Id, reason));
-                    closedReasons[s.Handoff.Id] = reason;
+                    RememberClosed(s.Handoff.Id, reason);
                     sessions.Remove(s.Id);
                 }
             }
             return closed;
         }
 
+        /// <summary>How many closed handoffs are remembered so a late caller gets "closed" rather than "unknown" (oldest forgotten first).</summary>
+        public const int MaxClosedReasons = 1000;
+
         private readonly Dictionary<string, string> closedReasons = new();
+        private readonly Queue<string> closedOrder = new();
+
+        private void RememberClosed(string handoffId, string reason)
+        {
+            if (!closedReasons.ContainsKey(handoffId)) closedOrder.Enqueue(handoffId);
+            closedReasons[handoffId] = reason;
+            while (closedOrder.Count > MaxClosedReasons) closedReasons.Remove(closedOrder.Dequeue());
+        }
 
         private SessionRecord RequireHandoff(string id, string handoffId)
         {

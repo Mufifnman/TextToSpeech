@@ -164,6 +164,28 @@ namespace TextToSpeech.Api.Tests
         }
 
         [Fact]
+        public void Remembered_closed_handoffs_are_capped_and_the_newest_are_kept()
+        {
+            string? firstId = null, lastId = null;
+            string? firstSession = null, lastSession = null;
+            for (int i = 0; i <= SessionStore.MaxClosedReasons; i++)
+            {
+                var s = store.Create("claude-code", Text);
+                var t = store.Take(s.Id, 0);
+                firstId ??= t.Handoff.Id;
+                firstSession ??= s.Id;
+                lastId = t.Handoff.Id;
+                lastSession = s.Id;
+            }
+            Assert.Equal(SessionStore.MaxClosedReasons + 1, store.CloseHandoffs("cleared").Count);
+
+            var recent = Assert.Throws<ApiException>(() => store.Replace(lastSession!, lastId!, "x"));
+            Assert.Equal("handoff_closed", recent.Code);
+            var oldest = Assert.Throws<ApiException>(() => store.Replace(firstSession!, firstId!, "x"));
+            Assert.NotEqual("handoff_closed", oldest.Code);   // forgotten, so it is simply an unknown session now
+        }
+
+        [Fact]
         public void Progress_only_moves_forward_and_snaps_to_words_and_is_ignored_while_taken()
         {
             var s = NewSession();
