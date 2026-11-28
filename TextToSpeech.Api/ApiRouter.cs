@@ -249,7 +249,7 @@ namespace TextToSpeech.Api
             {
                 throw ApiException.BadRequest("text is required.");
             }
-            if (!SpeakModes.TryParse(r.Mode, out _))
+            if (!SpeakModes.TryParse(r.Mode, out var speakMode))
             {
                 throw ApiException.BadRequest("mode must be queue, interrupt or if-idle.");
             }
@@ -275,7 +275,7 @@ namespace TextToSpeech.Api
             {
                 throw ApiException.BadRequest("Per-request voice, rate and volume are not supported yet. Use PUT /v1/voice, /v1/rate and /v1/volume.", "unsupported_override");
             }
-            return r with { Mode = mode, Agent = r.Agent == null ? null : ValidateAgent(r.Agent) };
+            return r with { Mode = SpeakModes.ToWire(speakMode), Agent = r.Agent == null ? null : ValidateAgent(r.Agent) };
         }
 
         public const int MaxReplyChars = 10_000;
