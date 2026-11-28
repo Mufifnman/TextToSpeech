@@ -11,7 +11,7 @@ nothing in the API is Claude Code specific: any caller says it expects a reply, 
 - Dictation stays Handy (local Whisper, push to talk) for now; no built-in recognizer in the first version.
 - Clipboard handoff was dropped (it does not work well). The first version uses a reply box in the popup that takes the
   keyboard focus, so Handy pastes into it. It is fine that the box takes focus.
-- One hotkey (default Ctrl+Alt+V) opens the box and starts Handy's recording with `handy --toggle-transcription`; the same
+- One hotkey (default Ctrl+Alt+Space) opens the box and starts Handy's recording with `handy --toggle-transcription`; the same
   key again stops the recording and Handy pastes into the box. Fallback if Handy is not found: press Handy's own key.
 - A pause point is only a spot the caller marks (`pauses`, or a `<!-- tts-pause -->` line in the Claude plugin). The app has no
   notion of a question: it never detects, adds or matches question text. Expiry, queueing and pause behaviour stay as in

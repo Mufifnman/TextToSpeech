@@ -27,7 +27,7 @@ namespace TextToSpeech.Hotkeys
         /// Voice reply: opens the reply box for the question a program is waiting on and starts Handy's recording; press it
         /// again to stop recording, and Handy pastes the words into the box.
         /// </summary>
-        public string ReplyByVoice { get; set; } = "Ctrl+Alt+V";
+        public string ReplyByVoice { get; set; } = "Ctrl+Alt+Space";
 
         public static HotkeyBinding Default(string name) => name switch
         {
@@ -37,7 +37,7 @@ namespace TextToSpeech.Hotkeys
             nameof(ReadRegionQuiet) => new(ModifierKeys.Alt, Key.O),
             nameof(PlayPause) => new(ModifierKeys.Alt, Key.Space),
             nameof(ClearAll) => new(ModifierKeys.Alt, Key.Delete),
-            nameof(ReplyByVoice) => new(ModifierKeys.Control | ModifierKeys.Alt, Key.V),
+            nameof(ReplyByVoice) => new(ModifierKeys.Control | ModifierKeys.Alt, Key.Space),
             _ => new(ModifierKeys.Control | ModifierKeys.Alt, Key.O),
         };
 
@@ -93,6 +93,10 @@ namespace TextToSpeech.Hotkeys
         {
             if (GetReadSelection() == GetReadSelectionAndShow())
                 ReadSelection = Default(nameof(ReadSelection)).ToString();
+            // The voice reply key used to default to Ctrl+Alt+V and was saved with the other keys. Move that exact old default to
+            // the new one (Ctrl+Alt+Space); any other key the user chose is left alone.
+            if (string.Equals(ReplyByVoice?.Trim(), "Ctrl+Alt+V", StringComparison.OrdinalIgnoreCase))
+                ReplyByVoice = Default(nameof(ReplyByVoice)).ToString();
         }
 
         // Relaxed escaping so '+' stays '+' (not +) and the file is easy to edit by hand.

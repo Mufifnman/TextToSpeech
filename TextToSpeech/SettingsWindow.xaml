@@ -109,7 +109,7 @@
         <CheckBox x:Name="playAllBox" Content="Read straight through without pausing at marked pauses (play all by default)" Margin="0,0,0,10"
                   ToolTip="Off: reading pauses at each pause that a program marked, until you press play. The Play all button in the window and popup switches it for the current text."/>
         <CheckBox x:Name="autoSendReplyBox" Content="Send voice replies automatically (2 seconds after the words stop arriving)" Margin="0,0,0,10"
-                  ToolTip="Voice reply (Ctrl+Alt+V by default) opens a reply box and starts Handy. Off: press Enter or Send to hand the reply to the program that asked."/>
+                  ToolTip="Voice reply (Ctrl+Alt+Space by default) opens a reply box and starts Handy. Off: press Enter or Send to hand the reply to the program that asked."/>
         <TextBlock Text="Text size in the window" FontWeight="SemiBold"/>
         <DockPanel Margin="0,6,0,14">
             <TextBlock x:Name="mainTextSizeText" DockPanel.Dock="Right" Width="44" TextAlignment="Right" VerticalAlignment="Center"/>
@@ -143,7 +143,7 @@
                     <ColumnDefinition Width="160"/>
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
-                    <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                    <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
                 </Grid.RowDefinitions>
                 <TextBlock Text="Read selected text" Margin="0,4,12,4" ToolTip="The window stays hidden"/>
                 <TextBox x:Name="readBox" AutomationProperties.Name="Hotkey: read selected text" Grid.Column="1" IsReadOnly="True" Margin="0,2" Tag="ReadSelection" PreviewKeyDown="Capture_PreviewKeyDown"/>
@@ -159,6 +159,8 @@
                 <TextBox x:Name="playPauseBox" AutomationProperties.Name="Hotkey: play or pause" Grid.Row="5" Grid.Column="1" IsReadOnly="True" Margin="0,2" Tag="PlayPause" PreviewKeyDown="Capture_PreviewKeyDown"/>
                 <TextBlock Text="Clear everything" Grid.Row="6" Margin="0,4,12,4"/>
                 <TextBox x:Name="clearBox" AutomationProperties.Name="Hotkey: clear everything" Grid.Row="6" Grid.Column="1" IsReadOnly="True" Margin="0,2" Tag="ClearAll" PreviewKeyDown="Capture_PreviewKeyDown"/>
+                <TextBlock Text="Reply by voice" Grid.Row="7" Margin="0,4,12,4" ToolTip="Opens the reply box for the program that is waiting for your answer and starts Handy's dictation"/>
+                <TextBox x:Name="replyBox" AutomationProperties.Name="Hotkey: reply by voice" Grid.Row="7" Grid.Column="1" IsReadOnly="True" Margin="0,2" Tag="ReplyByVoice" PreviewKeyDown="Capture_PreviewKeyDown"/>
             </Grid>
             <TextBlock x:Name="hotkeyMessage" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="#E5484D" FontSize="12" Visibility="Collapsed"/>
             </StackPanel>
