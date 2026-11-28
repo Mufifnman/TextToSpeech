@@ -18,12 +18,11 @@ node integrations/cli/tts.mjs replace <session> --handoff <id> --text "New rest 
 
 `tts.mjs` with no arguments prints every command.
 
-Questions that reading waits at (the app never decides what is a question, the caller passes them):
+Optional pause points (a caller marks a spot in the text where reading waits; the app never detects or adds them). Over HTTP, `POST /v1/speak` takes `pauses`; from the CLI:
 
 ```
-node integrations/cli/tts.mjs say --question "Which branch?" --question "Add tests?" "Done with the parser."
-node integrations/cli/tts.mjs next                 # continue after the question reading is waiting at
-node integrations/cli/tts.mjs answered q2          # skip a question that is already answered
+node integrations/cli/tts.mjs next                 # continue after the pause point reading is waiting at
+node integrations/cli/tts.mjs answered m1          # skip a pause point that is already answered
 ```
 
 See `docs/design/markdown-and-question-pauses.md` for the API fields.

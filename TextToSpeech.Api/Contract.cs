@@ -37,11 +37,10 @@ namespace TextToSpeech.Api
     /// <param name="Voice">Reserved: rejected for now (use PUT /v1/voice). Same for Rate and Volume.</param>
     /// <param name="Agent">Who is asking. Set, the request goes through arbitration (policy and turn taking); left out, it is spoken straight away as before.</param>
     /// <param name="Pauses">Places where reading stops and waits. The caller decides; the app never guesses what is a question.</param>
-    /// <param name="Questions">Shorthand: the questions are added to the end of the text as a numbered list, each followed by a pause.</param>
     /// <param name="PlayAll">Read through the pauses of this text without stopping. Default: the app's "play all by default" setting.</param>
     public sealed record SpeakRequest(string? Text, string? Source, string? Mode, bool? ApplyFilters, bool? Popup,
         string? Voice, int? Rate, int? Volume, TextToSpeech.Api.Arbitration.AgentRef? Agent = null,
-        IReadOnlyList<PauseRequest>? Pauses = null, IReadOnlyList<string>? Questions = null, bool? PlayAll = null);
+        IReadOnlyList<PauseRequest>? Pauses = null, bool? PlayAll = null);
 
     /// <param name="Id">Name used to mark it answered later. Default: m1, m2...</param>
     /// <param name="Label">The question, so status can say what reading is waiting on. Optional.</param>

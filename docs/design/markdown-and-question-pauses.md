@@ -9,9 +9,8 @@ listen to Claude's reply, answer a question by dictation, continue with the next
 **Requirements Kevin set (hard).**
 - Click-to-jump and the word highlight work on the formatted text. Prewarming must keep working with lists, spoken numbers
   and the doubled pause (no gaps or late starts).
-- Everything is read, the whole response and then the questions, not only the questions.
-- The app never decides what is a question or where to pause. The API caller passes a list of questions (or plain pause
-  points); nothing is parsed or guessed.
+- Everything is read, the whole text; a pause point is only a spot where reading waits (typically after a question that is already part of the text).
+- The app never decides what is a question or where to pause. The API caller passes pause points (there is no separate questions list: the app adds, appends, compares and matches no question text; a question is just text). Nothing is parsed or guessed.
 - Pausing at marked questions is the default. A Play all button in the popup and the window reads through without stopping;
   it resets for every new set of questions (so it must be pressed again), and a setting makes play-all on by default.
 - A pause ends when a person presses play (button, tray, hotkey), or when an API caller says so (`next`, `answered`). The API
@@ -45,16 +44,14 @@ app (Handy stays separate); syntax highlighting and themes (later, if cheap).
 
 ```json
 { "text": "markdown...", "source": "claude-code",
-  "questions": ["Which branch?", "Add tests?"],
   "pauses": [ { "id": "m1", "label": "optional", "at": 212 } ],
   "playAll": false }
 ```
 
-- `questions`: a question the text already says (same words, ignoring case, punctuation and markup) is not added again; reading waits there. The rest go after the text as a numbered list, each followed by a pause. Ids `q1`, `q2`, ... (in the order given). A question is shown and read once.
 - `pauses`: reading stops after the paragraph or list item containing character offset `at` of `text` (default: the end).
-  Not allowed together with `applyFilters` (the filters change the offsets); `questions` is.
+  Not allowed together with `applyFilters` (the filters change the offsets).
 - `playAll`: default is the "Play all by default" setting. Applies to this text; the next request with pauses resets it.
-- Through the arbiter (`agent`), waiting text keeps its questions and pauses.
+- Through the arbiter (`agent`), waiting text keeps its pauses.
 
 Control: `POST /v1/next` continues from the pause reading is waiting at and marks it answered (409 `not_paused_at_pause`
 otherwise). `POST /v1/pauses/{id}/answered` (body optional `{ "sessionId": "..." }`) marks one answered; if reading waits

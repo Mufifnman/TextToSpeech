@@ -207,7 +207,7 @@ namespace TextToSpeech.Api
 
             if (request.ApplyFilters == true && request.Pauses is { Count: > 0 })
             {
-                throw ApiException.BadRequest("Filters change the text, so pause offsets would point at the wrong place. Use questions, or leave applyFilters off.", "pauses_with_filters");
+                throw ApiException.BadRequest("Filters change the text, so pause offsets would point at the wrong place. Leave applyFilters off when marking pauses.", "pauses_with_filters");
             }
             string text = request.ApplyFilters == true ? app.ApplyFilters(request.Text!) : request.Text!;
             var specs = new List<PauseSpec>();
@@ -217,12 +217,6 @@ namespace TextToSpeech.Api
                 {
                     specs.Add(new PauseSpec(string.IsNullOrWhiteSpace(p.Id) ? "m" + (specs.Count + 1) : p.Id!, p.Label, p.At ?? text.Length));
                 }
-            }
-            if (request.Questions is { Count: > 0 })
-            {
-                var withQuestions = QuestionList.Append(text, request.Questions);
-                text = withQuestions.Text;
-                specs.AddRange(withQuestions.Pauses);
             }
             var session = store.Create(request.Source ?? "api", text);
 
@@ -252,7 +246,7 @@ namespace TextToSpeech.Api
             store.SyncText(session.Id, doc.OwnerText(session.Id), 0);
             if (specs.Count > 0)
             {
-                // Each new set of questions starts with pausing on (unless the request or the setting says play all).
+                // Each new set of pause points starts with pausing on (unless the request or the setting says play all).
                 reading.PlayAll = request.PlayAll ?? app.PlayAllByDefault;
             }
 

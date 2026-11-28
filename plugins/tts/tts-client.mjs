@@ -86,7 +86,6 @@ export const api = {
     applyFilters: args.applyFilters,
     popup: args.popup,
     agent: args.agent,
-    questions: args.questions,
     pauses: args.pauses,
     playAll: args.playAll,
   }, o),

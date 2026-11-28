@@ -229,13 +229,6 @@ namespace TextToSpeech.Api
                     }
                 }
             }
-            if (r.Questions != null)
-            {
-                if (r.Questions.Count > 50 || r.Questions.Any(q => q == null || q.Length > 1000))
-                {
-                    throw ApiException.BadRequest("At most 50 questions of at most 1000 characters each.", "bad_questions");
-                }
-            }
             if (r.Voice != null || r.Rate.HasValue || r.Volume.HasValue)
             {
                 throw ApiException.BadRequest("Per-request voice, rate and volume are not supported yet. Use PUT /v1/voice, /v1/rate and /v1/volume.", "unsupported_override");
