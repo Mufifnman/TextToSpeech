@@ -39,7 +39,8 @@ namespace TextToSpeech
             }
             catch (Exception ex)
             {
-                statusText.Text = "Download failed: " + ex.Message;
+                global::TextToSpeech.Core.Diagnostics.AppLog.Warn("Voice download failed", ex);
+                statusText.Text = "Download failed. Check your connection and try again. Details are in the log.";
             }
             finally
             {

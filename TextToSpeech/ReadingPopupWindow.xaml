@@ -56,20 +56,20 @@
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center">
-                    <Button x:Name="backButton" Width="34" Height="26" Margin="0,0,4,0" Focusable="False" ToolTip="Back" Click="Back_Click">
+                    <Button x:Name="backButton" AutomationProperties.Name="Back" Width="34" Height="26" Margin="0,0,4,0" Focusable="False" ToolTip="Back" Click="Back_Click">
                         <TextBlock Text="&#xE892;" FontFamily="{StaticResource IconFont}" FontSize="13"/>
                     </Button>
-                    <Button x:Name="playButton" Width="34" Height="26" Margin="0,0,4,0" Focusable="False" ToolTip="Play / pause" Click="PlayPause_Click">
+                    <Button x:Name="playButton" AutomationProperties.Name="Play or pause" Width="34" Height="26" Margin="0,0,4,0" Focusable="False" ToolTip="Play / pause" Click="PlayPause_Click">
                         <TextBlock x:Name="playGlyph" Text="&#xE769;" FontFamily="{StaticResource IconFont}" FontSize="13"/>
                     </Button>
-                    <Button x:Name="skipButton" Width="34" Height="26" Margin="0,0,4,0" Focusable="False" ToolTip="Next sentence" Click="Skip_Click">
+                    <Button x:Name="skipButton" AutomationProperties.Name="Next sentence" Width="34" Height="26" Margin="0,0,4,0" Focusable="False" ToolTip="Next sentence" Click="Skip_Click">
                         <TextBlock Text="&#xE893;" FontFamily="{StaticResource IconFont}" FontSize="13"/>
                     </Button>
-                    <Button x:Name="playAllButton" AutomationProperties.Name="Play all without stopping at questions" Width="34" Height="26" Margin="0,0,4,0" Focusable="False" Visibility="Collapsed"
-                            ToolTip="Stops after each question. Click to read straight through." Click="PlayAll_Click">
+                    <Button x:Name="playAllButton" AutomationProperties.Name="Play all without pausing" Width="34" Height="26" Margin="0,0,4,0" Focusable="False" Visibility="Collapsed"
+                            ToolTip="Pauses at each pause a program marked. Click to read straight through." Click="PlayAll_Click">
                         <TextBlock x:Name="playAllGlyph" Text="&#x25B6;&#x25B6;" FontSize="10" Foreground="{DynamicResource ThemeSubtle}"/>
                     </Button>
-                    <Button x:Name="clearButton" Width="34" Height="26" Focusable="False" ToolTip="Clear the text" Click="Clear_Click">
+                    <Button x:Name="clearButton" AutomationProperties.Name="Clear the text" Width="34" Height="26" Focusable="False" ToolTip="Clear the text" Click="Clear_Click">
                         <TextBlock Text="&#xE74D;" FontFamily="{StaticResource IconFont}" FontSize="13"/>
                     </Button>
                 </StackPanel>
@@ -78,10 +78,10 @@
                             ToolTip="Show the original text with its symbols." Click="Raw_Click">
                         <TextBlock x:Name="rawGlyph" Text="&lt;/&gt;" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource ThemeSubtle}"/>
                     </Button>
-                    <Button x:Name="openButton" Width="34" Height="26" Margin="0,0,4,0" Focusable="False" ToolTip="Open the full window" Click="Open_Click">
+                    <Button x:Name="openButton" AutomationProperties.Name="Open the full window" Width="34" Height="26" Margin="0,0,4,0" Focusable="False" ToolTip="Open the full window" Click="Open_Click">
                         <TextBlock Text="&#xE8A7;" FontFamily="{StaticResource IconFont}" FontSize="13"/>
                     </Button>
-                    <Button x:Name="closeButton" Width="26" Height="26" Focusable="False" ToolTip="Close the popup" Click="Close_Click">
+                    <Button x:Name="closeButton" AutomationProperties.Name="Close the popup" Width="26" Height="26" Focusable="False" ToolTip="Close the popup" Click="Close_Click">
                         <TextBlock Text="&#xE711;" FontFamily="{StaticResource IconFont}" FontSize="11"/>
                     </Button>
                 </StackPanel>

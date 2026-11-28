@@ -33,7 +33,7 @@
                     <TextBlock x:Name="popupStayText" DockPanel.Dock="Right" Width="90" TextAlignment="Right" VerticalAlignment="Center"/>
                     <TextBlock Text="Stay open" VerticalAlignment="Center" Margin="0,0,10,0"
                                ToolTip="How long the popup stays after reading ends. 0 follows Auto clear."/>
-                    <Slider x:Name="popupStaySlider" Minimum="0" Maximum="120" TickFrequency="1" IsSnapToTickEnabled="True"
+                    <Slider x:Name="popupStaySlider" AutomationProperties.Name="How long the popup stays after reading ends" Minimum="0" Maximum="120" TickFrequency="1" IsSnapToTickEnabled="True"
                             SmallChange="1" LargeChange="10" VerticalAlignment="Center"/>
                 </DockPanel>
                 <CheckBox x:Name="popupKeepBox" Content="Keep popup open when paused" Margin="22,0,0,6"
@@ -41,25 +41,25 @@
                 <TextBlock Text="Opacity" FontWeight="SemiBold" Margin="0,6,0,0"/>
                 <DockPanel Margin="0,6,0,8">
                     <TextBlock x:Name="popupOpacityText" DockPanel.Dock="Right" Width="44" TextAlignment="Right" VerticalAlignment="Center"/>
-                    <Slider x:Name="popupOpacitySlider" Minimum="30" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                    <Slider x:Name="popupOpacitySlider" AutomationProperties.Name="Popup opacity" Minimum="30" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
                             SmallChange="1" LargeChange="5" VerticalAlignment="Center"/>
                 </DockPanel>
                 <TextBlock Text="Width" FontWeight="SemiBold"/>
                 <DockPanel Margin="0,6,0,8">
                     <TextBlock x:Name="popupWidthText" DockPanel.Dock="Right" Width="54" TextAlignment="Right" VerticalAlignment="Center"/>
-                    <Slider x:Name="popupWidthSlider" Minimum="280" Maximum="900" TickFrequency="10" IsSnapToTickEnabled="True"
+                    <Slider x:Name="popupWidthSlider" AutomationProperties.Name="Popup width" Minimum="280" Maximum="900" TickFrequency="10" IsSnapToTickEnabled="True"
                             SmallChange="10" LargeChange="50" VerticalAlignment="Center"/>
                 </DockPanel>
                 <TextBlock Text="Maximum height" FontWeight="SemiBold"/>
                 <DockPanel Margin="0,6,0,8">
                     <TextBlock x:Name="popupHeightText" DockPanel.Dock="Right" Width="54" TextAlignment="Right" VerticalAlignment="Center"/>
-                    <Slider x:Name="popupHeightSlider" Minimum="90" Maximum="700" TickFrequency="10" IsSnapToTickEnabled="True"
+                    <Slider x:Name="popupHeightSlider" AutomationProperties.Name="Popup height" Minimum="90" Maximum="700" TickFrequency="10" IsSnapToTickEnabled="True"
                             SmallChange="10" LargeChange="50" VerticalAlignment="Center"/>
                 </DockPanel>
                 <TextBlock Text="Text size" FontWeight="SemiBold" Margin="0,6,0,0"/>
                 <DockPanel Margin="0,6,0,8">
                     <TextBlock x:Name="popupTextSizeText" DockPanel.Dock="Right" Width="44" TextAlignment="Right" VerticalAlignment="Center"/>
-                    <Slider x:Name="popupTextSizeSlider" Minimum="10" Maximum="32" TickFrequency="1" IsSnapToTickEnabled="True"
+                    <Slider x:Name="popupTextSizeSlider" AutomationProperties.Name="Popup text size" Minimum="10" Maximum="32" TickFrequency="1" IsSnapToTickEnabled="True"
                             SmallChange="1" LargeChange="2" VerticalAlignment="Center"/>
                 </DockPanel>
                 <Border BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Height="86">
@@ -74,7 +74,7 @@
                 <TextBlock Text="Window opacity" FontWeight="SemiBold"/>
                 <DockPanel Margin="0,6,0,14">
                     <TextBlock x:Name="opacityText" DockPanel.Dock="Right" Width="44" TextAlignment="Right" VerticalAlignment="Center"/>
-                    <Slider x:Name="opacitySlider" Minimum="30" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                    <Slider x:Name="opacitySlider" AutomationProperties.Name="Window opacity" Minimum="30" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
                             SmallChange="1" LargeChange="5" VerticalAlignment="Center"/>
                 </DockPanel>
 
@@ -84,7 +84,7 @@
         <TextBlock Text="Pause between sentences" FontWeight="SemiBold"/>
         <DockPanel Margin="0,6,0,14">
             <TextBlock x:Name="gapText" DockPanel.Dock="Right" Width="60" TextAlignment="Right" VerticalAlignment="Center"/>
-            <Slider x:Name="gapSlider" Minimum="0" Maximum="2000" TickFrequency="50" IsSnapToTickEnabled="True"
+            <Slider x:Name="gapSlider" AutomationProperties.Name="Pause between sentences" Minimum="0" Maximum="2000" TickFrequency="50" IsSnapToTickEnabled="True"
                     SmallChange="50" LargeChange="200" VerticalAlignment="Center"/>
         </DockPanel>
 
@@ -96,7 +96,7 @@
                   ToolTip="Clears the text a few seconds after reading finishes, like the Clear button. A new read or new text in the meantime cancels it. Off: use the Clear button."/>
         <DockPanel Margin="22,0,0,14">
             <TextBlock x:Name="autoClearText" DockPanel.Dock="Right" Width="60" TextAlignment="Right" VerticalAlignment="Center"/>
-            <Slider x:Name="autoClearSlider" Minimum="1" Maximum="30" TickFrequency="1" IsSnapToTickEnabled="True"
+            <Slider x:Name="autoClearSlider" AutomationProperties.Name="Auto clear delay" Minimum="1" Maximum="30" TickFrequency="1" IsSnapToTickEnabled="True"
                     SmallChange="1" LargeChange="5" VerticalAlignment="Center"/>
         </DockPanel>
 
@@ -104,14 +104,14 @@
                   ToolTip="Applies to text from the API and plugin, and to pasted text that has headings, lists or code blocks."/>
         <CheckBox x:Name="rawBox" Content="Show the original text with its symbols instead (raw view)" Margin="22,0,0,6"
                   ToolTip="The popup's &lt;/&gt; button flips between the laid-out and the original text and remembers the choice here."/>
-        <CheckBox x:Name="playAllBox" Content="Read through questions without stopping (play all by default)" Margin="0,0,0,10"
-                  ToolTip="Off: reading stops after each question that a program marked, until you press play. The Play all button in the window and popup switches it for the current text."/>
+        <CheckBox x:Name="playAllBox" Content="Read straight through without pausing at marked pauses (play all by default)" Margin="0,0,0,10"
+                  ToolTip="Off: reading pauses at each pause that a program marked, until you press play. The Play all button in the window and popup switches it for the current text."/>
         <CheckBox x:Name="autoSendReplyBox" Content="Send voice replies automatically (2 seconds after the words stop arriving)" Margin="0,0,0,10"
                   ToolTip="Voice reply (Ctrl+Alt+V by default) opens a reply box and starts Handy. Off: press Enter or Send to hand the reply to the program that asked."/>
         <TextBlock Text="Text size in the window" FontWeight="SemiBold"/>
         <DockPanel Margin="0,6,0,14">
             <TextBlock x:Name="mainTextSizeText" DockPanel.Dock="Right" Width="44" TextAlignment="Right" VerticalAlignment="Center"/>
-            <Slider x:Name="mainTextSizeSlider" Minimum="10" Maximum="40" TickFrequency="1" IsSnapToTickEnabled="True"
+            <Slider x:Name="mainTextSizeSlider" AutomationProperties.Name="Main window text size" Minimum="10" Maximum="40" TickFrequency="1" IsSnapToTickEnabled="True"
                     SmallChange="1" LargeChange="2" VerticalAlignment="Center"
                     ToolTip="Ctrl+mouse wheel over the reading text changes it too."/>
         </DockPanel>
@@ -144,19 +144,19 @@
                     <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
                 </Grid.RowDefinitions>
                 <TextBlock Text="Read selected text" Margin="0,4,12,4" ToolTip="The window stays hidden"/>
-                <TextBox x:Name="readBox" Grid.Column="1" IsReadOnly="True" Margin="0,2" Tag="ReadSelection" PreviewKeyDown="Capture_PreviewKeyDown"/>
+                <TextBox x:Name="readBox" AutomationProperties.Name="Hotkey: read selected text" Grid.Column="1" IsReadOnly="True" Margin="0,2" Tag="ReadSelection" PreviewKeyDown="Capture_PreviewKeyDown"/>
                 <TextBlock Text="Read selected text and show window" Grid.Row="1" Margin="0,4,12,4" ToolTip="The window is minimized again when reading ends, if it was hidden"/>
-                <TextBox x:Name="readShowBox" Grid.Row="1" Grid.Column="1" IsReadOnly="True" Margin="0,2" Tag="ReadSelectionAndShow" PreviewKeyDown="Capture_PreviewKeyDown"/>
+                <TextBox x:Name="readShowBox" AutomationProperties.Name="Hotkey: read selected text and show window" Grid.Row="1" Grid.Column="1" IsReadOnly="True" Margin="0,2" Tag="ReadSelectionAndShow" PreviewKeyDown="Capture_PreviewKeyDown"/>
                 <TextBlock Text="Show window" Grid.Row="2" Margin="0,4,12,4"/>
-                <TextBox x:Name="summonBox" Grid.Row="2" Grid.Column="1" IsReadOnly="True" Margin="0,2" Tag="SummonWindow" PreviewKeyDown="Capture_PreviewKeyDown"/>
+                <TextBox x:Name="summonBox" AutomationProperties.Name="Hotkey: show window" Grid.Row="2" Grid.Column="1" IsReadOnly="True" Margin="0,2" Tag="SummonWindow" PreviewKeyDown="Capture_PreviewKeyDown"/>
                 <TextBlock Text="Read screen region and show window" Grid.Row="3" Margin="0,4,12,4" ToolTip="The window comes up after you finish the selection, and goes back down after reading if the app raised it"/>
-                <TextBox x:Name="regionBox" Grid.Row="3" Grid.Column="1" IsReadOnly="True" Margin="0,2" Tag="ReadRegion" PreviewKeyDown="Capture_PreviewKeyDown"/>
+                <TextBox x:Name="regionBox" AutomationProperties.Name="Hotkey: read screen region and show window" Grid.Row="3" Grid.Column="1" IsReadOnly="True" Margin="0,2" Tag="ReadRegion" PreviewKeyDown="Capture_PreviewKeyDown"/>
                 <TextBlock Text="Read screen region, window stays as it is" Grid.Row="4" Margin="0,4,12,4"/>
-                <TextBox x:Name="regionQuietBox" Grid.Row="4" Grid.Column="1" IsReadOnly="True" Margin="0,2" Tag="ReadRegionQuiet" PreviewKeyDown="Capture_PreviewKeyDown"/>
+                <TextBox x:Name="regionQuietBox" AutomationProperties.Name="Hotkey: read screen region, window stays as it is" Grid.Row="4" Grid.Column="1" IsReadOnly="True" Margin="0,2" Tag="ReadRegionQuiet" PreviewKeyDown="Capture_PreviewKeyDown"/>
                 <TextBlock Text="Play / pause" Grid.Row="5" Margin="0,4,12,4"/>
-                <TextBox x:Name="playPauseBox" Grid.Row="5" Grid.Column="1" IsReadOnly="True" Margin="0,2" Tag="PlayPause" PreviewKeyDown="Capture_PreviewKeyDown"/>
+                <TextBox x:Name="playPauseBox" AutomationProperties.Name="Hotkey: play or pause" Grid.Row="5" Grid.Column="1" IsReadOnly="True" Margin="0,2" Tag="PlayPause" PreviewKeyDown="Capture_PreviewKeyDown"/>
                 <TextBlock Text="Clear everything" Grid.Row="6" Margin="0,4,12,4"/>
-                <TextBox x:Name="clearBox" Grid.Row="6" Grid.Column="1" IsReadOnly="True" Margin="0,2" Tag="ClearAll" PreviewKeyDown="Capture_PreviewKeyDown"/>
+                <TextBox x:Name="clearBox" AutomationProperties.Name="Hotkey: clear everything" Grid.Row="6" Grid.Column="1" IsReadOnly="True" Margin="0,2" Tag="ClearAll" PreviewKeyDown="Capture_PreviewKeyDown"/>
             </Grid>
             <TextBlock x:Name="hotkeyMessage" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="#E5484D" FontSize="12" Visibility="Collapsed"/>
             </StackPanel>

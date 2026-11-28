@@ -194,7 +194,8 @@ namespace TextToSpeech
             }
             catch (Exception ex)
             {
-                statusText.Text = "Local API: " + ex.Message;
+                global::TextToSpeech.Core.Diagnostics.AppLog.Warn("Local API could not start", ex);
+                statusText.Text = "The local API could not start. Details are in the log.";
             }
         }
 
@@ -391,7 +392,8 @@ namespace TextToSpeech
             }
             catch (Exception ex)
             {
-                statusText.Text = "Could not start Handy: " + ex.Message;
+                global::TextToSpeech.Core.Diagnostics.AppLog.Warn("Could not start Handy", ex);
+                statusText.Text = "Could not start Handy. Details are in the log.";
                 return false;
             }
         }
@@ -619,7 +621,8 @@ namespace TextToSpeech
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "Could not open the filters folder: " + ex.Message, "Filters", MessageBoxButton.OK, MessageBoxImage.Warning);
+                global::TextToSpeech.Core.Diagnostics.AppLog.Warn("Could not open the filters folder", ex);
+                MessageBox.Show(this, "Could not open the filters folder. Details are in the log.", "Filters", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
@@ -947,8 +950,8 @@ namespace TextToSpeech
                 : System.Windows.SystemColors.ControlBrush;
             playAllLabel.Text = reading.PlayAll && has ? "Play all: on" : "Play all";
             playAllButton.ToolTip = reading.PlayAll
-                ? "Play all is on: reading does not stop at questions. Click to stop at each question again."
-                : "Stops after each question. Click to read straight through without stopping.";
+                ? "Play all is on: reading does not pause at marked pauses. Click to pause at each one again."
+                : "Pauses at each pause a program marked. Click to read straight through without pausing.";
             popup?.SetPlayAll(has, reading.PlayAll);
             popup?.SetRaw(HasFormatting(), rawView);
         }
@@ -1213,7 +1216,9 @@ namespace TextToSpeech
         {
             raise.UserInteracted();
             bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
-            bool typing = Keyboard.FocusedElement is TextBox && !ctrl;
+            // Typing in the text box, or working a focused button, slider or list: Space and the arrows belong to that control
+            // (Space presses the focused button, so Stop and Skip work from the keyboard). Ctrl+Space and Ctrl+arrows still reach reading.
+            bool typing = Keyboard.FocusedElement is TextBox or System.Windows.Controls.Primitives.ButtonBase or Slider or ComboBox && !ctrl;
             if (typing)
             {
                 return;

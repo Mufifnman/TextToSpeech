@@ -54,6 +54,19 @@ namespace TextToSpeech
             loading = false;
         }
 
+        private static bool IsQuietTime(string text) =>
+            TimeSpan.TryParseExact(text, new[] { "h\\:mm", "hh\\:mm" }, CultureInfo.InvariantCulture, out var t)
+            && t >= TimeSpan.Zero && t < TimeSpan.FromHours(24);
+
+        private static bool ApplyQuietBox(TextBox box, Action<string> save)
+        {
+            string text = box.Text.Trim();
+            bool ok = text.Length == 0 || IsQuietTime(text);
+            box.BorderBrush = ok ? SystemColors.ControlDarkBrush : System.Windows.Media.Brushes.Firebrick;
+            if (ok) save(text);
+            return ok;
+        }
+
         private void Changed()
         {
             if (loading) return;
@@ -61,8 +74,11 @@ namespace TextToSpeech
             settings.AgentRequireHeadphones = headphonesBox.IsChecked == true;
             settings.AgentBringToFront = frontBox.IsChecked == true;
             settings.AgentExpireOnPrompt = expireOnPromptBox.IsChecked == true;
-            settings.AgentQuietFrom = quietFromBox.Text.Trim();
-            settings.AgentQuietTo = quietToBox.Text.Trim();
+            // Quiet hours must be 24-hour HH:mm. A typo like "10pm" used to switch quiet hours off without a word; now the box
+            // turns red with a message and the bad value is not saved (a value already in the file is left as it was).
+            bool fromOk = ApplyQuietBox(quietFromBox, v => settings.AgentQuietFrom = v);
+            bool toOk = ApplyQuietBox(quietToBox, v => settings.AgentQuietTo = v);
+            quietHint.Visibility = fromOk && toOk ? Visibility.Collapsed : Visibility.Visible;
             if (autoReadBox.SelectedIndex >= 0) settings.AgentAutoRead = AutoReadChoices[autoReadBox.SelectedIndex].Value;
             if (focusBox.SelectedIndex >= 0) settings.AgentFocusMode = FocusChoices[focusBox.SelectedIndex].Value;
 

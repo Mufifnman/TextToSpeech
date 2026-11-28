@@ -347,7 +347,8 @@ namespace TextToSpeech
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "The filter could not be saved: " + ex.Message, "Filter editor", MessageBoxButton.OK, MessageBoxImage.Warning);
+                global::TextToSpeech.Core.Diagnostics.AppLog.Warn("Filter could not be saved", ex);
+                MessageBox.Show(this, "The filter could not be saved. Check that the filters folder is not read-only. Details are in the log.", "Filter editor", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             Changed = true;
@@ -366,7 +367,8 @@ namespace TextToSpeech
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "The filter could not be deleted: " + ex.Message, "Filter editor", MessageBoxButton.OK, MessageBoxImage.Warning);
+                global::TextToSpeech.Core.Diagnostics.AppLog.Warn("Filter could not be deleted", ex);
+                MessageBox.Show(this, "The filter could not be deleted. Check that the filters folder is not read-only. Details are in the log.", "Filter editor", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             Changed = true;
