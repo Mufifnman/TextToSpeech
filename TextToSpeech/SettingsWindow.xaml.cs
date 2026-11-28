@@ -83,6 +83,8 @@ namespace TextToSpeech
             playAllBox.IsChecked = settings.PlayAllByDefault;
             rawBox.IsChecked = settings.ShowRawText;
             rawBox.Click += (_, _) => Changed();
+            autoSendReplyBox.IsChecked = settings.AutoSendReply;
+            autoSendReplyBox.Click += (_, _) => Changed();
             markdownBox.Click += (_, _) => Changed();
             playAllBox.Click += (_, _) => Changed();
             mainTextSizeSlider.Value = Math.Clamp(settings.MainTextSize, 10, 40);
@@ -142,6 +144,7 @@ namespace TextToSpeech
             settings.FormatMarkdown = markdownBox.IsChecked == true;
             settings.ShowRawText = rawBox.IsChecked == true;
             settings.PlayAllByDefault = playAllBox.IsChecked == true;
+            settings.AutoSendReply = autoSendReplyBox.IsChecked == true;
             settings.MainTextSize = mainTextSizeSlider.Value;
             mainTextSizeText.Text = (int)mainTextSizeSlider.Value + " pt";
             settings.AutoClearAfterReading = autoClearBox.IsChecked == true;

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // tts: command line for the Text to Speech local API.   node tts.mjs <command> [options]
 import { readFileSync } from 'node:fs';
-import { api, TtsError } from '../tts-client.mjs';
+import { api, agentFromContext, TtsError } from '../tts-client.mjs';
 
 const USAGE = `Usage: tts <command> [options]
 
@@ -11,6 +11,9 @@ const USAGE = `Usage: tts <command> [options]
                         --quiet                          no reading popup
                         --filters                        run the app's text filters
                         --play-all                       read through any pause points without stopping
+                        --expects-reply                  ask for the user's spoken answer at the pause points (see "replies")
+  reply <text>        Give an answer to the pause point reading is waiting at (what the app's reply box does).
+  replies [--source <label>] [--wait <seconds>]   Take the answers for a source (default: this folder's name) that nobody has taken yet (waits up to 120 s).
   next                Continue after a pause point the app is waiting at (marks it answered).
   answered <id> [--session <id>]   Mark a pause point answered; continues if reading waits at it.
   pause | resume | toggle | skip | back | stop | clear
@@ -30,7 +33,7 @@ function parse(argv) {
     const a = argv[i];
     if (a.startsWith('--')) {
       const name = a.slice(2);
-      if (['quiet', 'filters', 'no-resume', 'play-all'].includes(name)) flags[name] = true;
+      if (['quiet', 'filters', 'no-resume', 'play-all', 'expects-reply'].includes(name)) flags[name] = true;
       else flags[name] = argv[++i];
     } else positional.push(a);
   }
@@ -52,11 +55,18 @@ export async function run(argv, { stdin = () => readFileSync(0, 'utf8'), out = c
         text, source: flags.source ?? 'cli', mode: flags.mode,
         applyFilters: flags.filters ? true : undefined, popup: flags.quiet ? false : undefined,
         playAll: flags['play-all'] ? true : undefined,
+        expectsReply: flags['expects-reply'] ? true : undefined,
       }));
     }
     case 'pause': case 'resume': case 'toggle': case 'skip': case 'back': case 'stop': case 'clear':
       return print(await api.control(command));
     case 'next': return print(await api.next());
+    case 'reply': {
+      const text = positional.slice(1).join(' ');
+      if (!text.trim()) throw new TtsError('reply needs the answer text.', { code: 'usage' });
+      return print(await api.reply(text));
+    }
+    case 'replies': return print(await api.takeReplies({ source: flags.source ?? agentFromContext().label, waitSeconds: num(flags.wait) }));
     case 'answered':
       if (!arg) throw new TtsError('answered needs a pause id such as q1.', { code: 'usage' });
       return print(await api.answered(arg, flags.session));

@@ -37,6 +37,7 @@ async function main() {
   await api.speak({
     text, source: 'claude-code', mode: mode === 'reply' ? 'queue' : 'if-idle',
     popup: pauses.length ? undefined : false, agent, pauses: pauses.length ? pauses : undefined,
+    expectsReply: pauses.length ? true : undefined,
   });
 }
 
