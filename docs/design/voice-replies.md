@@ -12,7 +12,10 @@ nothing in the API is Claude Code specific: any caller says it expects a reply, 
 - Clipboard handoff was dropped (it does not work well). The first version uses a reply box in the popup that takes the
   keyboard focus, so Handy pastes into it. It is fine that the box takes focus.
 - One hotkey (default Ctrl+Alt+Space) opens the box and starts Handy's recording with `handy --toggle-transcription`; the same
-  key again stops the recording and Handy pastes into the box. Fallback if Handy is not found: press Handy's own key.
+  key again stops the recording, waits for Handy to paste into the box (the text must change and stay the same for 0.6 s; if
+  nothing arrives within 10 s the words already there are sent, or the box stays open with a note), and then sends the reply.
+  Enter still sends at any time. If Handy was not recording (not found, or started by hand), the second press just sends what
+  is in the box. Risk: a slow Whisper pass that takes longer than the wait is not sent by the key; press Enter when the words appear.
 - A pause point is only a spot the caller marks (`pauses`, or a `<!-- tts-pause -->` line in the Claude plugin). The app has no
   notion of a question: it never detects, adds or matches question text. Expiry, queueing and pause behaviour stay as in
   the arbitration and pause-point designs.

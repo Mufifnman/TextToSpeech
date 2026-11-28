@@ -311,19 +311,38 @@ namespace TextToSpeech
 
         // ---- voice replies: the reply box in the popup, and Handy's recording ----
         private bool handyRecording;
+        private string replyPrompt = "";
+        private readonly DictationSubmitGate submitGate = new();
+        private readonly System.Windows.Threading.DispatcherTimer submitTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
 
         private static string ReplyPrompt(ReplyWaitingDto waiting) =>
             string.IsNullOrWhiteSpace(waiting.Label) ? "Reply to " + waiting.Source : "Reply to " + waiting.Source + ": " + waiting.Label;
 
         /// <summary>
         /// The reply hotkey. First press: opens the reply box for the question a program is waiting on and starts Handy.
-        /// Second press: stops Handy, which pastes what it heard into the box. Nothing is typed into any other window.
+        /// Second press: stops Handy, waits for what it heard to land in the box, and sends the reply (Enter still works at any
+        /// time). If Handy was not recording, the second press just sends what is in the box. Nothing is typed into any other window.
         /// </summary>
         private void ReplyHotkey()
         {
-            if (popup is { IsReplyOpen: true })
+            if (popup is { IsReplyOpen: true } open)
             {
-                if (ToggleHandy()) handyRecording = !handyRecording;
+                if (!handyRecording)
+                {
+                    open.SubmitReply();
+                    return;
+                }
+                if (!ToggleHandy())
+                {
+                    open.SetReplyPrompt(replyPrompt + "  (could not stop Handy: press its own key, then Enter)");
+                    return;
+                }
+                handyRecording = false;
+                open.SetReplyPrompt(replyPrompt + "  (finishing dictation...)");
+                submitGate.Begin(DateTimeOffset.UtcNow, open.ReplyText);
+                submitTimer.Tick -= SubmitTimerTick;
+                submitTimer.Tick += SubmitTimerTick;
+                submitTimer.Start();
                 return;
             }
             var waiting = api?.Host.Snapshot().ReplyWaiting;
@@ -335,13 +354,35 @@ namespace TextToSpeech
                 return;
             }
             popupPolicy.KeepForReply = true;
+            replyPrompt = ReplyPrompt(waiting);
             var p = popup ??= CreatePopup();
             p.ShowPopup();
-            p.OpenReply(ReplyPrompt(waiting));
+            p.OpenReply(replyPrompt);
             handyRecording = ToggleHandy();
             if (!handyRecording)
             {
                 p.SetReplyPrompt(ReplyPrompt(waiting) + "  (start Handy yourself, or type)");
+            }
+        }
+
+        private void SubmitTimerTick(object? sender, EventArgs e)
+        {
+            if (popup is not { IsReplyOpen: true } open)
+            {
+                submitGate.Cancel();
+                submitTimer.Stop();
+                return;
+            }
+            switch (submitGate.Poll(DateTimeOffset.UtcNow, open.ReplyText))
+            {
+                case DictationStep.Submit:
+                    submitTimer.Stop();
+                    open.SubmitReply();
+                    break;
+                case DictationStep.GiveUp:
+                    submitTimer.Stop();
+                    open.SetReplyPrompt(replyPrompt + "  (nothing was heard: type, or press the key to try again)");
+                    break;
             }
         }
 
@@ -364,6 +405,8 @@ namespace TextToSpeech
 
         private void EndReply(ReadingPopupWindow p)
         {
+            submitGate.Cancel();
+            submitTimer.Stop();
             if (handyRecording)
             {
                 RunHandy("--cancel");   // still recording: throw the recording away, so nothing is pasted into another window

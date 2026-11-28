@@ -109,7 +109,7 @@
         <CheckBox x:Name="playAllBox" Content="Read straight through without pausing at marked pauses (play all by default)" Margin="0,0,0,10"
                   ToolTip="Off: reading pauses at each pause that a program marked, until you press play. The Play all button in the window and popup switches it for the current text."/>
         <CheckBox x:Name="autoSendReplyBox" Content="Send voice replies automatically (2 seconds after the words stop arriving)" Margin="0,0,0,10"
-                  ToolTip="Voice reply (Ctrl+Alt+Space by default) opens a reply box and starts Handy. Off: press Enter or Send to hand the reply to the program that asked."/>
+                  ToolTip="Voice reply (Ctrl+Alt+Space by default) opens a reply box and starts Handy; press it again to stop and send. Off: press Enter or Send to hand the reply to the program that asked."/>
         <TextBlock Text="Text size in the window" FontWeight="SemiBold"/>
         <DockPanel Margin="0,6,0,14">
             <TextBlock x:Name="mainTextSizeText" DockPanel.Dock="Right" Width="44" TextAlignment="Right" VerticalAlignment="Center"/>

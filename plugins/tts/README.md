@@ -64,7 +64,7 @@ Use headings and lists in the reply freely; they are laid out in the reading pop
 ## Voice replies
 
 Pass `expectsReply` with your pause points (MCP `speak`; the hook does it for every `<!-- tts-pause -->` marker; CLI `tts say --expects-reply`; put the question in the pause label if you want it shown) and the user can answer
-by voice: the hotkey (Ctrl+Alt+Space) opens a reply box in the app popup and starts Handy; the words go to the app, not into
+by voice: the hotkey (Ctrl+Alt+Space) opens a reply box in the app popup and starts Handy, and pressing it again stops the dictation and sends the reply (Enter works too); the words go to the app, not into
 another window. Receive them with the MCP tool `wait_for_reply`, or `tts replies --wait 60`. Answers that arrive after the
 turn ended are added to the user's next prompt by the plugin. See `docs/design/voice-replies.md`.
 

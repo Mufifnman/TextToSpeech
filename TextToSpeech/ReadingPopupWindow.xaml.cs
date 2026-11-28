@@ -103,6 +103,12 @@ namespace TextToSpeech
 
         public void SetReplyPrompt(string text) => replyPrompt.Text = text;
 
+        /// <summary>What the reply box holds right now (typed or dictated).</summary>
+        public string ReplyText => replyBox.Text;
+
+        /// <summary>Sends what is in the reply box, like pressing Enter or Send. Nothing happens when the box is empty.</summary>
+        public void SubmitReply() => SendReplyText();
+
         /// <summary>
         /// Shows the reply box and takes the keyboard focus, so dictation lands in it. This is the one place the popup
         /// activates; it gives the focus back to the window that had it when the box closes.
