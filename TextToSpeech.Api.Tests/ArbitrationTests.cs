@@ -51,6 +51,15 @@ namespace TextToSpeech.Api.Tests
         }
 
         [Fact]
+        public void The_quiet_hours_reason_shows_12_hour_times_never_24_hour()
+        {
+            var p = new ReadPolicy { QuietFrom = "22:00", QuietTo = "07:30" };
+            var decision = PolicyEvaluator.Evaluate(p, Ctx(time: "23:00"));
+            Assert.False(decision.MayRead);
+            Assert.Contains("Quiet hours (10:00 PM to 7:30 AM).", decision.Reasons);
+        }
+
+        [Fact]
         public void Quiet_hours_within_a_day()
         {
             var p = new ReadPolicy { QuietFrom = "09:00", QuietTo = "17:00" };

@@ -53,7 +53,7 @@ namespace TextToSpeech.Api.Arbitration
             }
             if (ctx.MutedUntil.HasValue && ctx.MutedUntil.Value > ctx.Now)
             {
-                why.Add("Muted until " + ctx.MutedUntil.Value.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture) + ".");
+                why.Add("Muted until " + Clock(ctx.MutedUntil.Value.ToLocalTime().TimeOfDay) + ".");
             }
             if (policy.RequireHeadphones && ctx.HeadphonesConnected != true)
             {
@@ -63,10 +63,16 @@ namespace TextToSpeech.Api.Arbitration
             }
             if (InQuietHours(policy, ctx.TimeOfDay))
             {
-                why.Add("Quiet hours (" + policy.QuietFrom + " to " + policy.QuietTo + ").");
+                why.Add(TryParse(policy.QuietFrom, out var qf) && TryParse(policy.QuietTo, out var qt)
+                    ? "Quiet hours (" + Clock(qf) + " to " + Clock(qt) + ")."
+                    : "Quiet hours.");
             }
             return new PolicyDecision(why.Count == 0, why);
         }
+
+        /// <summary>A time of day for people: 12-hour with AM or PM ("10:00 PM"). 24-hour times are never shown.</summary>
+        public static string Clock(TimeSpan t) =>
+            DateTime.Today.Add(t).ToString("h:mm tt", CultureInfo.InvariantCulture);
 
         public static bool InQuietHours(ReadPolicy policy, TimeSpan t)
         {
