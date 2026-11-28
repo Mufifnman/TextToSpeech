@@ -20,8 +20,8 @@ The cloud build environment has no .NET SDK, so only Windows CI (GitHub Actions,
 - CI fails the build if the removed identifiers `QuestionList` or `DetectQuestion` come back.
 
 ## Try locally (things no test reaches)
-Focus, hotkeys, screen reader and audio are checked by hand. The current list is in the PR description; keep it updated there and in `combined-test-checklist.md` when it changes. Core items:
-1. Tab through the main window: Back, Play, Skip, Stop, Clear and the option buttons take focus and show a focus ring; Space on a focused button presses it; Space and the arrows still control reading when the text box and buttons are not focused.
+Focus, hotkeys, screen reader and audio are checked by hand. Keep this list current. Core items:
+1. Tab through the main window: Back, Play, Skip, Stop, Clear and the option buttons take focus and show a focus ring; Space on a focused button presses it; Space and the arrows still control reading when the text box and buttons are not focused; after a MOUSE click on a button, Space plays or pauses again and the arrows move sentences (click Skip, then press Space).
 2. Narrator reads a name (not just "button") for every icon button and slider in the main window, popup, settings and agent settings.
 3. Popup appears without taking focus; typing in another app mid-read still lands there. Ctrl+Alt+V opens the reply box with focus, Enter sends, Escape cancels.
 4. Quiet hours: a hotkey read still speaks during quiet hours; an API read gets the quiet-hours reason; typing "10pm" turns the box red and is not saved.

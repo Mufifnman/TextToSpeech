@@ -193,8 +193,10 @@ namespace TextToSpeech.Core.Tests
         {
             var q = new SynthesisQueue<int>(100, v => v < 0 ? throw new InvalidOperationException("bad measure") : v);
 
+            // Not Demand: a demanded job is promoted to priority 0, which is never measured. A wanted (priority 1) job is.
             q.SetWanted(1, new (string, Func<int>)[] { ("bad", () => -1) });
-            await Assert.ThrowsAsync<InvalidOperationException>(() => q.Demand("bad", () => -1).WaitAsync(TimeSpan.FromSeconds(5)));
+            for (int i = 0; i < 500 && q.Contains("bad"); i++) await Task.Delay(10);
+            Assert.False(q.Contains("bad"));   // the failed job was removed (before the fix the pump died and left it behind)
 
             // The pump must still be alive for the next job.
             Assert.Equal(5, await q.Demand("good", () => 5).WaitAsync(TimeSpan.FromSeconds(5)));

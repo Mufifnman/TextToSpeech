@@ -71,6 +71,9 @@ namespace TextToSpeech.Hotkeys
             {
                 // A corrupt file must not be silently overwritten by the next Save: keep a copy (unique name) and say so.
                 global::TextToSpeech.Core.Diagnostics.AppLog.Warn("hotkeys.json is not valid JSON; using defaults and keeping a copy", ex);
+                // Load never rewrites the file, so keep only the first copy rather than one per launch.
+                bool alreadyKept = Directory.EnumerateFiles(Path.GetDirectoryName(FilePath)!, Path.GetFileName(FilePath) + ".*.bad").Any();
+                if (!alreadyKept)
                 try { File.Copy(FilePath, FilePath + "." + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".bad", overwrite: false); }
                 catch (Exception copyEx) { global::TextToSpeech.Core.Diagnostics.AppLog.Warn("Could not keep a copy of the corrupt hotkeys.json: " + copyEx.GetType().Name); }
             }
