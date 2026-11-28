@@ -7,17 +7,24 @@ namespace TextToSpeech.Api.Tests
     {
         private readonly HostRig rig = new();
 
+        private const string Marked = "Done with the parser.\n\nWhich branch?\n\nAdd tests?";
+
+        // The caller marks the two spots; the app adds and detects nothing.
         private Task<SpeakResponse> SpeakWithQuestions(bool? playAll = null) =>
-            rig.Host.SpeakAsync(new SpeakRequest("Done with the parser.", "claude-code", null, null, null, null, null, null,
-                Questions: new[] { "Which branch?", "Add tests?" }, PlayAll: playAll));
+            rig.Host.SpeakAsync(new SpeakRequest(Marked, "claude-code", null, null, null, null, null, null,
+                Pauses: new[]
+                {
+                    new PauseRequest("q1", "Which branch?", Marked.IndexOf("Which", StringComparison.Ordinal)),
+                    new PauseRequest("q2", "Add tests?", Marked.IndexOf("Add", StringComparison.Ordinal)),
+                }, PlayAll: playAll));
 
         [Fact]
-        public async Task Questions_are_read_as_a_numbered_list_and_reading_waits_after_each()
+        public async Task Marked_spots_make_reading_wait_after_each()
         {
             await SpeakWithQuestions();
             Assert.Equal("Done with the parser.", rig.Engine.Calls[0].Text);
             rig.Finish(0);
-            Assert.Equal("One. Which branch?", rig.Engine.Calls[1].Text);
+            Assert.Equal("Which branch?", rig.Engine.Calls[1].Text);
             rig.Finish(1);
 
             var status = rig.Host.Snapshot();
@@ -38,7 +45,7 @@ namespace TextToSpeech.Api.Tests
             rig.Finish(1);
 
             var status = await rig.Host.ControlAsync("next");
-            Assert.Equal("Two. Add tests?", rig.Engine.Calls[2].Text);
+            Assert.Equal("Add tests?", rig.Engine.Calls[2].Text);
             Assert.Equal("speaking", status.State);
             Assert.Equal(new[] { "answered", "pending" }, status.Pauses!.Select(p => p.State));
         }
@@ -78,7 +85,7 @@ namespace TextToSpeech.Api.Tests
             await SpeakWithQuestions(playAll: true);
             rig.Finish(0);
             rig.Finish(1);
-            Assert.Equal("Two. Add tests?", rig.Engine.Calls[2].Text);
+            Assert.Equal("Add tests?", rig.Engine.Calls[2].Text);
             Assert.Null(rig.Host.Snapshot().PausedAt);
             Assert.True(rig.Host.Snapshot().PlayAll);
         }
