@@ -11,7 +11,7 @@ jobs:
     runs-on: windows-latest
 
     env:
-      Solution_Name: TextToSpeech.sln   # Replace with your solution name
+      Solution_Name: TextToSpeech.sln
 
     steps:
     - name: Checkout
@@ -30,6 +30,14 @@ jobs:
     - name: Setup MSBuild.exe
       uses: microsoft/setup-msbuild@v2
           
+    # Design decision 1: the app never detects questions. These identifiers must not come back.
+    - name: No question detection
+      shell: bash
+      run: |
+        if grep -rnE "QuestionList|DetectQuestion" --include=*.cs --include=*.xaml TextToSpeech TextToSpeech.Core TextToSpeech.Api; then
+          echo "Question detection identifiers found (see docs/design/design-decisions.md, decision 1)"; exit 1
+        fi
+
     # Restore NuGet packages
     - name: Restore NuGet packages
       run: dotnet restore $env:Solution_Name
