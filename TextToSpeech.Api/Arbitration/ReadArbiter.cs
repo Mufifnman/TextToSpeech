@@ -114,7 +114,7 @@ namespace TextToSpeech.Api.Arbitration
                 return new SubmitResult(SubmitOutcome.Speaking, "Your turn.", null, 0);
             }
             string heldBy = Holder?.Label ?? HolderId;
-            if (mode == "if-idle")
+            if (SpeakModes.Parse(mode) == SpeakMode.IfIdle)
             {
                 return new SubmitResult(SubmitOutcome.Skipped, heldBy + " is reading.", heldBy, 0);
             }
@@ -238,7 +238,7 @@ namespace TextToSpeech.Api.Arbitration
             a.Pending.Clear();
             for (int i = 0; i < items.Count; i++)
             {
-                Speak(a, items[i].Text, i == 0 && firstInterrupts ? "interrupt" : "queue", items[i].Extra);
+                Speak(a, items[i].Text, SpeakModes.ToWire(i == 0 && firstInterrupts ? SpeakMode.Interrupt : SpeakMode.Queue), items[i].Extra);
             }
         }
     }

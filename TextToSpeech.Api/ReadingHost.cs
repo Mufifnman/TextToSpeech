@@ -355,10 +355,10 @@ namespace TextToSpeech.Api
         public Task<SpeakResponse> SpeakAsync(SpeakRequest request)
         {
             Tick();
-            string mode = request.Mode ?? "queue";
+            var mode = SpeakModes.Parse(request.Mode);
             bool hadUnread = !doc.IsAtEnd;
 
-            if (mode == "if-idle" && (reading.IsPlaying || hadUnread))
+            if (mode == SpeakMode.IfIdle && (reading.IsPlaying || hadUnread))
             {
                 return Task.FromResult(new SpeakResponse("", 0, State(), 0, true));
             }
@@ -386,7 +386,7 @@ namespace TextToSpeech.Api
             bool wasPlaying = reading.IsPlaying;
             int added;
             int queuePosition = 0;
-            if (mode == "interrupt")
+            if (mode == SpeakMode.Interrupt)
             {
                 if (wasPlaying)
                 {
@@ -403,7 +403,7 @@ namespace TextToSpeech.Api
             if (added == 0)
             {
                 store.Remove(session.Id);
-                if (mode == "interrupt" && wasPlaying) reading.Play();
+                if (mode == SpeakMode.Interrupt && wasPlaying) reading.Play();
                 throw ApiException.BadRequest("There is no speakable text in the request.", "no_speakable_text");
             }
             store.SyncText(session.Id, doc.OwnerText(session.Id), 0);
@@ -418,7 +418,7 @@ namespace TextToSpeech.Api
             }
 
             // queue: only start when nothing was waiting (a paused list stays paused). interrupt: always speak now.
-            if (mode == "interrupt" || !hadUnread)
+            if (mode == SpeakMode.Interrupt || !hadUnread)
             {
                 reading.Play();
             }

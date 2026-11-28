@@ -176,7 +176,7 @@ namespace TextToSpeech.Api.Arbitration
             var extras = request.Pauses != null || request.PlayAll != null || request.ExpectsReply != null
                 ? new SpeakExtras(request.Pauses, request.PlayAll, request.ExpectsReply)
                 : null;
-            var result = arbiter.Submit(request.Agent, request.Text!, request.Mode ?? "queue", policy().MaxPendingPerAgent, extras);
+            var result = arbiter.Submit(request.Agent, request.Text!, SpeakModes.ToWire(SpeakModes.Parse(request.Mode)), policy().MaxPendingPerAgent, extras);
             switch (result.Outcome)
             {
                 case SubmitOutcome.Speaking:

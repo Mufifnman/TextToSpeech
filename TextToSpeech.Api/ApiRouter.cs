@@ -16,7 +16,6 @@ namespace TextToSpeech.Api
         public const int MaxBodyChars = 1_000_000;
 
         private static readonly HashSet<string> ControlActions = new() { "pause", "resume", "toggle", "skip", "back", "stop", "clear", "next" };
-        private static readonly HashSet<string> SpeakModes = new() { "queue", "interrupt", "if-idle" };
 
         private readonly IReadingHost host;
         private readonly ApiSecurity security;
@@ -250,8 +249,7 @@ namespace TextToSpeech.Api
             {
                 throw ApiException.BadRequest("text is required.");
             }
-            string mode = r.Mode ?? "queue";
-            if (!SpeakModes.Contains(mode))
+            if (!SpeakModes.TryParse(r.Mode, out _))
             {
                 throw ApiException.BadRequest("mode must be queue, interrupt or if-idle.");
             }
