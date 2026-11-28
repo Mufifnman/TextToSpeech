@@ -1101,6 +1101,7 @@ namespace TextToSpeech
         private void ApplyWindowSettings()
         {
             reading.GapMs = settings.SentenceGapMs;
+            catalog.Neural.ChunkLongSentences = settings.ChunkLongSentences;
             __ReadListDisplay__.TextSize = Math.Clamp(settings.MainTextSize, 10, 40);
             __ReadListDisplay__.ShowRaw = settings.ShowRawText;
             Opacity = Math.Clamp(settings.WindowOpacity, 0.3, 1.0);
