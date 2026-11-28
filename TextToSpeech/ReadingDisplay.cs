@@ -78,9 +78,13 @@ namespace TextToSpeech
             base.OnManipulationStarting(e);
         }
 
-        private static bool IsInScrollBar(DependencyObject node)
+        /// <summary>
+        /// True when the node is, or sits inside, a scroll bar. Words are <see cref="System.Windows.Documents.Run"/>s, which are
+        /// not visuals (VisualTreeHelper.GetParent throws on them), so the walk goes up the logical tree for those.
+        /// </summary>
+        internal static bool IsInScrollBar(DependencyObject node)
         {
-            for (var d = node; d != null; d = VisualTreeHelper.GetParent(d))
+            for (DependencyObject? d = node; d != null; d = ParentOf(d))
             {
                 if (d is System.Windows.Controls.Primitives.ScrollBar)
                 {
@@ -89,6 +93,9 @@ namespace TextToSpeech
             }
             return false;
         }
+
+        private static DependencyObject? ParentOf(DependencyObject d) =>
+            d is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
 
         private void UpdateFollowButton()
         {
