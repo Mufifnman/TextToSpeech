@@ -71,10 +71,13 @@ namespace TextToSpeech
             popupPreviewText.FontSize = popupTextSizeSlider.Value;
             popupTextSizeText.Text = (int)popupTextSizeSlider.Value + " pt";
             popupTextSizeSlider.ValueChanged += (_, _) => Changed();
+            clearOnNextBox.IsChecked = settings.ClearOnNextRequest;
+            clearOnNextBox.Click += (_, _) => Changed();
             autoClearBox.IsChecked = settings.AutoClearAfterReading;
+            autoClearBox.IsEnabled = !settings.ClearOnNextRequest;
             autoClearSlider.Value = Math.Clamp(settings.AutoClearDelaySeconds, 1, 30);
             autoClearText.Text = (int)autoClearSlider.Value + " s";
-            autoClearSlider.IsEnabled = autoClearBox.IsChecked == true;
+            autoClearSlider.IsEnabled = autoClearBox.IsChecked == true && !settings.ClearOnNextRequest;
             autoClearBox.Click += (_, _) => Changed();
             autoClearSlider.ValueChanged += (_, _) => Changed();
             popupStaySlider.Value = Math.Clamp(settings.PopupStayOpenSeconds, 0, 120);
@@ -150,10 +153,12 @@ namespace TextToSpeech
             settings.AutoSendReply = autoSendReplyBox.IsChecked == true;
             settings.MainTextSize = mainTextSizeSlider.Value;
             mainTextSizeText.Text = (int)mainTextSizeSlider.Value + " pt";
+            settings.ClearOnNextRequest = clearOnNextBox.IsChecked == true;
+            autoClearBox.IsEnabled = !settings.ClearOnNextRequest;
             settings.AutoClearAfterReading = autoClearBox.IsChecked == true;
             settings.AutoClearDelaySeconds = (int)autoClearSlider.Value;
             autoClearText.Text = settings.AutoClearDelaySeconds + " s";
-            autoClearSlider.IsEnabled = settings.AutoClearAfterReading;
+            autoClearSlider.IsEnabled = settings.AutoClearAfterReading && !settings.ClearOnNextRequest;
             settings.Save();
             onChanged();
             ShowApiInfo();

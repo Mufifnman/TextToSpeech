@@ -179,13 +179,26 @@ namespace TextToSpeech.Core.Reading
             return InsertSentences(index, added);
         }
 
+        /// <summary>
+        /// Asked before new text is inserted into text that has all been read: when it says yes, the old text is dropped
+        /// first, so the new request replaces it ("clear on next request"). Set by the reading controller, which knows
+        /// whether anything is still playing or waiting at a pause.
+        /// </summary>
+        public Func<bool>? ReplaceFinishedText { get; set; }
+
         private int InsertSentences(int index, List<Sentence> added)
         {
-            index = Math.Clamp(index, 0, sentences.Count);
             if (added.Count == 0)
             {
                 return 0;
             }
+            if (sentences.Count > 0 && IsAtEnd && ReplaceFinishedText?.Invoke() == true)
+            {
+                sentences.Clear();
+                Position = new ReadingPosition(0, 0);
+                SpokenWord = -1;
+            }
+            index = Math.Clamp(index, 0, sentences.Count);
             sentences.InsertRange(index, added);
             if (index < Position.Sentence)
             {

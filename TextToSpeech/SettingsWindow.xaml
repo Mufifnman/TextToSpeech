@@ -92,9 +92,11 @@
                   AutomationProperties.Name="Split long sentences at commas"
                   ToolTip="Long sentences are generated in pieces, so speech starts sooner and there is no gap before a long sentence. Turn off if the joins at commas sound wrong."/>
 
-        <CheckBox x:Name="autoClearBox" Content="Auto clear" Margin="0,0,0,6"
+        <CheckBox x:Name="clearOnNextBox" Content="Clear the text when the next request arrives (instead of after a time)" Margin="0,0,0,6"
+                  ToolTip="Finished text stays on screen until new text arrives, which replaces it, or you press Clear. Text still playing or waiting at a pause is never replaced. The popup still hides after its own time."/>
+        <CheckBox x:Name="autoClearBox" Content="Auto clear after a time" Margin="22,0,0,6"
                   ToolTip="Clears the text a few seconds after reading finishes, like the Clear button. A new read or new text in the meantime cancels it. Off: use the Clear button."/>
-        <DockPanel Margin="22,0,0,14">
+        <DockPanel Margin="44,0,0,14">
             <TextBlock x:Name="autoClearText" DockPanel.Dock="Right" Width="60" TextAlignment="Right" VerticalAlignment="Center"/>
             <Slider x:Name="autoClearSlider" AutomationProperties.Name="Auto clear delay" Minimum="1" Maximum="30" TickFrequency="1" IsSnapToTickEnabled="True"
                     SmallChange="1" LargeChange="5" VerticalAlignment="Center"/>

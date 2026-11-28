@@ -124,7 +124,7 @@
                 <RowDefinition x:Name="readingRow" Height="*" MinHeight="30"/>
                 <RowDefinition x:Name="inputRow" Height="Auto"/>
             </Grid.RowDefinitions>
-            <local:ReadingDisplay x:Name="__ReadListDisplay__" MinHeight="30"/>
+            <local:ReadingDisplay x:Name="__ReadListDisplay__" MinHeight="30" IsTabStop="False"/>
             <!-- Top middle: send text from the reading pane back to the editable box -->
             <StackPanel x:Name="bringBackPanel" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,2,0,0" Panel.ZIndex="2" Visibility="Collapsed">
                 <Button x:Name="bringBackLeft" Click="BringBackLeft_Click" Style="{StaticResource BarButton}" Height="22" MinWidth="30"

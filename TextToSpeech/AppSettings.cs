@@ -47,7 +47,13 @@ namespace TextToSpeech
         /// <summary>Keep the popup open while reading is paused or stopped (off: it hides until reading resumes).</summary>
         public bool PopupKeepOpenWhenPaused { get; set; } = true;
 
-        /// <summary>Clear the text a few seconds after reading finishes (like the Clear button).</summary>
+        /// <summary>
+        /// Replace finished text when the next request arrives, instead of clearing it after a delay (the default).
+        /// While this is on the timed clear below is not used; the popup still hides after its own time.
+        /// </summary>
+        public bool ClearOnNextRequest { get; set; } = true;
+
+        /// <summary>Clear the text a few seconds after reading finishes (like the Clear button). Used when "clear on next request" is off.</summary>
         public bool AutoClearAfterReading { get; set; } = true;
 
         /// <summary>Seconds to wait after reading finishes before clearing, 1 to 60.</summary>

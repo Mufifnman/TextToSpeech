@@ -54,6 +54,12 @@ namespace TextToSpeech.Core.Reading
             this.clearPreparedAudio = clearPreparedAudio ?? (() => { });
             this.post = post ?? (action => action());
             this.delay = delay ?? Task.Delay;
+            document.ReplaceFinishedText = () =>
+            {
+                if (!ClearOnNewText || IsPlaying || PausedAt != null) return false;
+                ClearHeld = false;
+                return true;
+            };
             document.ContentChanged += (_, _) =>
             {
                 if (document.Count > lastCount)
@@ -71,6 +77,12 @@ namespace TextToSpeech.Core.Reading
         /// automatically after reading ends (they are still working with it). New text, or Clear, ends the hold.
         /// </summary>
         public bool ClearHeld { get; private set; }
+
+        /// <summary>
+        /// When true, text that has all been read is replaced when a new request arrives (instead of staying until it is
+        /// cleared by hand or after a delay). Text still playing, or waiting at a pause, is never replaced.
+        /// </summary>
+        public bool ClearOnNewText { get; set; }
 
         /// <summary>How many following sentences the engine is told about (it decides how many it prepares, by seconds of audio).</summary>
         public const int UpcomingSentences = 6;

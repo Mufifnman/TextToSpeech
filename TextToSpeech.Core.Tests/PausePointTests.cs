@@ -199,6 +199,34 @@ namespace TextToSpeech.Core.Tests
         }
 
         [Fact]
+        public void ClearOnNewText_ReplacesFinishedText_ButNotWhileItPlaysOrWhenOff()
+        {
+            var rig = new Rig("One. Two.");
+            rig.Controller.Play();
+            rig.Engine.Finish(0);
+            rig.Engine.Finish(1);
+            Assert.True(rig.Document.IsAtEnd);
+            Assert.False(rig.Controller.IsPlaying);
+
+            rig.Document.Append("Stays.");                      // off (default): finished text is kept
+            Assert.Equal(3, rig.Document.Count);
+
+            rig.Controller.ClearOnNewText = true;
+            rig.Controller.Play();                              // reads "Stays."
+            Assert.True(rig.Controller.IsPlaying);
+            rig.Document.Append("Added while playing.");        // still playing: never replaced
+            Assert.Equal(4, rig.Document.Count);
+            rig.Engine.Finish(2);
+            rig.Engine.Finish(3);
+            Assert.True(rig.Document.IsAtEnd);
+            Assert.False(rig.Controller.IsPlaying);
+
+            rig.Document.Append("Fresh.");                      // finished and on: the new request replaces it
+            Assert.Equal(1, rig.Document.Count);
+            Assert.Equal("Fresh.", rig.Document.Sentences[0].Text);
+        }
+
+        [Fact]
         public void PlayRange_WithAnIndexPastTheEnd_DoesNothing()
         {
             var rig = new Rig("Only.");

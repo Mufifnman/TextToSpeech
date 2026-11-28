@@ -45,13 +45,9 @@ namespace TextToSpeech
         {
             this.FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
             InitializeComponent();
-            // After a MOUSE click on a button, hand the keyboard back to the window so Space keeps meaning play/pause and the
-            // arrows keep moving sentences. Reaching a button with Tab keeps focus on it (Space then presses that button).
-            AddHandler(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, new RoutedEventHandler((_, e) =>
-            {
-                if (e.OriginalSource is System.Windows.Controls.Primitives.ButtonBase && InputManager.Current.MostRecentInputDevice is MouseDevice)
-                    Dispatcher.BeginInvoke(new Action(() => Keyboard.Focus(this)));
-            }));
+            // Remember how the keyboard focus got where it is: a mouse click on a button must not leave Space and the arrows
+            // pressing that button (Space keeps meaning play/pause); Tab/arrow navigation to a control keeps them for the control.
+            AddHandler(UIElement.PreviewMouseDownEvent, new MouseButtonEventHandler((_, _) => keyboardNavigating = false), true);
 
             reading = new ReadingController(
                 document,
@@ -169,11 +165,12 @@ namespace TextToSpeech
         /// <summary>Applies the tray, popup, start-with-Windows and local API settings (also called when Settings changes).</summary>
         private void ApplyShellSettings()
         {
+            reading.ClearOnNewText = settings.ClearOnNextRequest;
             popupPolicy.Enabled = settings.ShowReadingPopup;
             popupPolicy.AutoHide = settings.PopupAutoHide;
             popupPolicy.KeepOpenWhenPaused = settings.PopupKeepOpenWhenPaused;
             // The popup never goes before the text clears: it lingers for the longer of the auto-clear delay and "stay open".
-            int linger = Math.Max(settings.AutoClearAfterReading ? Math.Clamp(settings.AutoClearDelaySeconds, 1, 60) : 0, Math.Clamp(settings.PopupStayOpenSeconds, 0, 120));
+            int linger = Math.Max(settings.AutoClearAfterReading || settings.ClearOnNextRequest ? Math.Clamp(settings.AutoClearDelaySeconds, 1, 60) : 0, Math.Clamp(settings.PopupStayOpenSeconds, 0, 120));
             popupPolicy.Linger = linger > 0 ? TimeSpan.FromSeconds(linger) : PopupPolicy.Grace;
             popupPolicy.ShowWhenWindowUnfocused = settings.ShowPopupWhenWindowUnfocused;
             StartupRegistration.Apply(settings.StartWithWindows);
@@ -861,7 +858,7 @@ namespace TextToSpeech
         private void ScheduleAutoClear()
         {
             autoClearTimer.Stop();
-            if (!settings.AutoClearAfterReading) return;
+            if (settings.ClearOnNextRequest || !settings.AutoClearAfterReading) return;
             autoClearTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(settings.AutoClearDelaySeconds, 1, 60));
             autoClearTimer.Start();
         }
@@ -870,7 +867,7 @@ namespace TextToSpeech
         {
             autoClearTimer.Stop();
             // New text or a new read in the meantime cancels the clear.
-            if (settings.AutoClearAfterReading && !reading.IsPlaying && document.IsAtEnd && reading.PausedAt == null && !reading.ClearHeld) reading.Clear();
+            if (!settings.ClearOnNextRequest && settings.AutoClearAfterReading && !reading.IsPlaying && document.IsAtEnd && reading.PausedAt == null && !reading.ClearHeld) reading.Clear();
         }
 
         private void OnReadingFinished()
@@ -1215,19 +1212,23 @@ namespace TextToSpeech
         /// Keyboard shortcuts. Handled in the preview (tunnelling) event so a focused button
         /// does not also "click" on Space while reading has the keyboard. When the user has Tabbed to a button, slider
         /// or drop-down, that control keeps Space and the arrows (so Stop and Skip work from the keyboard); a mouse click
-        /// hands the keyboard back to the window (see the constructor).
+        /// puts the keyboard back with reading (Space plays or pauses again) until the next Tab.
         ///   Space                  play / pause (unless typing in the text box)
         ///   Ctrl+Space             play / pause, even while typing
         ///   Left / Right           rewind / skip (unless typing in the text box)
         ///   Ctrl+Left / Ctrl+Right rewind / skip, even while typing
         /// </summary>
+        private bool keyboardNavigating;
+
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
             raise.UserInteracted();
+            if (e.Key == Key.Tab) keyboardNavigating = true;
             bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
             // Typing in the text box, or working a focused button, slider or drop-down: Space and the arrows belong to that control
             // (Space presses the focused button, so Stop and Skip work from the keyboard). Ctrl+Space and Ctrl+arrows still reach reading.
-            bool typing = Keyboard.FocusedElement is TextBox or System.Windows.Controls.Primitives.ButtonBase or Slider or ComboBox && !ctrl;
+            bool typing = !ctrl && (Keyboard.FocusedElement is TextBox
+                || (keyboardNavigating && Keyboard.FocusedElement is System.Windows.Controls.Primitives.ButtonBase or Slider or ComboBox));
             if (typing)
             {
                 return;
