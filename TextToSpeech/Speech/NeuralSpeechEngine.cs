@@ -97,6 +97,7 @@ namespace TextToSpeech.Speech
                 throw new ArgumentException("Not a neural voice.", nameof(voice));
 
             float speed = RateToSpeed(rate);
+            ClickTrace.Mark("engine asked to speak");
             bool startedFresh = IsStartingFresh();
             var plan = ChoosePlan(dir, sid, speed, text);
             var chunkTexts = plan.Select(c => text.Substring(c.Start, c.Length)).ToArray();
@@ -124,6 +125,7 @@ namespace TextToSpeech.Speech
                         if (waited.ElapsedMilliseconds > 1500)
                             AppLog.Info($"Slow first audio: {waited.ElapsedMilliseconds} ms, {keys.Length} piece(s), fresh start: {startedFresh}");
                     }
+                    if (i == 0) ClickTrace.Mark("first audio piece ready");
                     sampleRate = rateOfClip;
                     lookAhead.Take(keys[i]);   // used up; frees room for the next sentence
                     // Inside one sentence the pause at a join should be the short one the comma asks for.

@@ -237,13 +237,16 @@ namespace TextToSpeech.Core.Reading
         /// <summary>Reads from a word the user picked, even when paused or stopped.</summary>
         public void JumpTo(int sentence, int word)
         {
+            ClickTrace.Mark("JumpTo called");
             ClearHeld = true;
             ClearPausedAt(markAnswered: false);
             stopAfter = null;
             resumeAfterLine = null;
             document.JumpTo(sentence, word);
+            ClickTrace.Mark("document moved and restyled");
             paused = false;
             SpeakCurrent();
+            ClickTrace.Mark("speech requested, JumpTo returned");
         }
 
         /// <summary>

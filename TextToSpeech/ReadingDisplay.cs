@@ -489,8 +489,12 @@ namespace TextToSpeech
         {
             if (sender is Run { Tag: ValueTuple<int, int> pos })
             {
+                TextToSpeech.Core.Diagnostics.ClickTrace.Start("word clicked");
+                Dispatcher.BeginInvoke(new Action(() => TextToSpeech.Core.Diagnostics.ClickTrace.Mark("window idle again")),
+                    System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 Following = true;   // choosing where to read from means following again
                 WordClicked?.Invoke(pos.Item1, pos.Item2);
+                TextToSpeech.Core.Diagnostics.ClickTrace.Mark("click handler returned");
                 e.Handled = true;
             }
         }

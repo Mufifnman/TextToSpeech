@@ -1,5 +1,6 @@
-﻿using System.IO;
+using System.IO;
 using NAudio.Wave;
+using TextToSpeech.Core.Diagnostics;
 using NAudio.Wave.SampleProviders;
 
 namespace TextToSpeech.Speech
@@ -42,7 +43,9 @@ namespace TextToSpeech.Speech
 
             var clip = new Clip();
             var words = new List<TimedWord>();
+            ClickTrace.Mark("player opening device");
             Feed currentFeed = Attach(sampleRate, clip);
+            ClickTrace.Mark("player has the device");
             try
             {
                 using (cancellationToken.Register(() => { currentFeed.Detach(clip); }))
@@ -196,6 +199,7 @@ namespace TextToSpeech.Speech
             private int position;
             private long played;
             private bool complete;
+            private int traced;
 
             public Task Finished => finished.Task;
 
@@ -229,6 +233,7 @@ namespace TextToSpeech.Speech
                         n += take;
                     }
                     played += n;
+                    if (n > 0) ClickTrace.MarkOnce("first samples handed to the device", ref traced);
                     if (n < count && current == null && complete && queue.Count == 0)
                     {
                         finished.TrySetResult();   // everything has been handed to the device
