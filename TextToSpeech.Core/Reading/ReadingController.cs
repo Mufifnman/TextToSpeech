@@ -23,6 +23,13 @@ namespace TextToSpeech.Core.Reading
         private readonly Action<Action> post;
         private readonly Func<TimeSpan, CancellationToken, Task> delay;
 
+        // The last sentence of a "play just this line" request. Held as the sentence itself, not an index, so text inserted
+        // or removed while the line plays cannot move the stop to the wrong place.
+        private Sentence? stopAfter;
+
+        // Set when a line was played while waiting at a question: the wait (and the place in the text) comes back after the line.
+        private (PausedAtInfo At, ReadingPosition Position)? resumeAfterLine;
+
         private CancellationTokenSource? speechCts;
         private int generation;      // bumped for every utterance and every cancel; late events from old ones are ignored
         private bool paused;         // true after the user paused or stopped: nothing speaks until they resume or jump
@@ -47,6 +54,15 @@ namespace TextToSpeech.Core.Reading
             this.post = post ?? (action => action());
             this.delay = delay ?? Task.Delay;
         }
+
+        /// <summary>How many following sentences the engine is told about (it decides how many it prepares, by seconds of audio).</summary>
+        public const int UpcomingSentences = 6;
+
+        /// <summary>An API caller's hint that this text will be read soon (an empty list withdraws it). The engine may prepare the audio.</summary>
+        public void PrewarmHint(string key, IReadOnlyList<string> texts) => engineFor(Voice).PrepareHint(key, texts, Voice, Rate);
+
+        /// <summary>Look-ahead hits and misses of the engine for the current voice (null where the engine has none).</summary>
+        public SynthesisStats? LookAheadStats => engineFor(Voice).LookAheadStats;
 
         public ReadingDocument Document => document;
 
@@ -115,6 +131,13 @@ namespace TextToSpeech.Core.Reading
             CancelSpeech();
             document.MarkStoppedAtSpokenWord();
             StateChanged?.Invoke();
+
+            // Guess that reading resumes from here: let the engine make that audio while idle.
+            string? rest = document.GetTextToSpeak(out _);
+            if (rest != null)
+            {
+                engineFor(Voice).PrepareResume(rest, Voice, Rate);
+            }
         }
 
         /// <summary>Pauses while playing, otherwise resumes from the saved position (if anything is left).</summary>
@@ -135,6 +158,8 @@ namespace TextToSpeech.Core.Reading
         public void Rewind()
         {
             ClearPausedAt(markAnswered: false);
+            stopAfter = null;
+            resumeAfterLine = null;
             document.Rewind();
             AfterMove();
         }
@@ -143,6 +168,8 @@ namespace TextToSpeech.Core.Reading
         {
             // Skipping while waiting at a question counts as moving past it.
             ClearPausedAt(markAnswered: true);
+            stopAfter = null;
+            resumeAfterLine = null;
             if (document.Skip())
             {
                 AfterMove();
@@ -182,7 +209,31 @@ namespace TextToSpeech.Core.Reading
         public void JumpTo(int sentence, int word)
         {
             ClearPausedAt(markAnswered: false);
+            stopAfter = null;
+            resumeAfterLine = null;
             document.JumpTo(sentence, word);
+            paused = false;
+            SpeakCurrent();
+        }
+
+        /// <summary>
+        /// Plays the sentences <paramref name="first"/> to <paramref name="last"/> (document indexes) and then stops,
+        /// even when paused or stopped. For "play just this line".
+        /// </summary>
+        public void PlayRange(int first, int last)
+        {
+            if (first < 0 || first >= document.Count)
+            {
+                return;   // the text changed since the click: nothing to play
+            }
+            if (PausedAt != null)
+            {
+                // Waiting at a question: remember it, and come back to it when the line is done.
+                resumeAfterLine = (PausedAt, document.Position);
+            }
+            ClearPausedAt(markAnswered: false);
+            document.JumpTo(first, 0);
+            stopAfter = document.Sentences[Math.Clamp(last, first, document.Count - 1)];
             paused = false;
             SpeakCurrent();
         }
@@ -190,6 +241,8 @@ namespace TextToSpeech.Core.Reading
         /// <summary>Stops everything and empties the document.</summary>
         public void Clear()
         {
+            stopAfter = null;
+            resumeAfterLine = null;
             CancelSpeech();
             clearPreparedAudio();
             document.Clear();
@@ -204,6 +257,8 @@ namespace TextToSpeech.Core.Reading
         {
             CancelSpeech();
             ClearPausedAt(markAnswered: false);
+            stopAfter = null;
+            resumeAfterLine = null;
             paused = true;
             StateChanged?.Invoke();
         }
@@ -258,13 +313,15 @@ namespace TextToSpeech.Core.Reading
 
             SentenceStarting?.Invoke();
 
-            // Tell the engine what comes next so it can prepare it while this sentence plays.
-            engineFor(Voice).SetUpcoming(document.PeekUpcomingTexts(2), Voice, Rate);
-
             int myGeneration = ++generation;
             var cts = new CancellationTokenSource();
             speechCts = cts;
             _ = SpeakSentenceAsync(text, offset, myGeneration, cts);
+
+            // Tell the engine what comes next so it can prepare it while this sentence plays. This comes after the
+            // speak call on purpose: the engine has then asked for this sentence's audio, so the new list cannot
+            // throw away the audio that was prepared for it (it is not part of "what comes next").
+            engineFor(Voice).SetUpcoming(document.PeekUpcomingTexts(UpcomingSentences), Voice, Rate);
             StateChanged?.Invoke();
         }
 
@@ -318,6 +375,32 @@ namespace TextToSpeech.Core.Reading
             // Move on first, so pausing during the gap resumes at the next sentence, not the one just read.
             var finished = document.CurrentSentence;
             document.CompleteSentence();
+
+            // "Play just this line": the line is done, stop here and wait.
+            if (stopAfter != null && ReferenceEquals(finished, stopAfter))
+            {
+                stopAfter = null;
+                CancelSpeech();
+                paused = true;
+                if (resumeAfterLine is { } back)
+                {
+                    resumeAfterLine = null;
+                    document.MoveToPosition(back.Position.Sentence, back.Position.Word);
+                    if (!back.At.Point.Answered)
+                    {
+                        PausedAt = back.At;
+                    }
+                    else
+                    {
+                        // The question was answered while the line played: carry on from where the wait was.
+                        paused = false;
+                        SpeakCurrent();
+                        return;
+                    }
+                }
+                StateChanged?.Invoke();
+                return;
+            }
 
             // A pause point the caller asked for: stop here and wait (the next sentences are already being prepared).
             if (finished?.Pause is { Answered: false } point && !PlayAll)

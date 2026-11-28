@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { toSpeakable, toReadableMarkdown, extractQuestions, lastAssistantText } from '../lib/speakable.mjs';
+import { toSpeakable, toReadableMarkdown, extractPauses, lastAssistantText } from '../lib/speakable.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
@@ -134,7 +134,7 @@ test('prompt hook tells the app which window the user typed in', async () => {
   await withServer(async (url, seen, urls) => {
     const code = await runScript('hooks/focus.mjs', E(url), JSON.stringify({ cwd: '/work/proj' }));
     assert.equal(code, 0);
-    assert.deepEqual(urls, ['POST /v1/agents/prompt']);
+    assert.deepEqual(urls, ['POST /v1/agents/prompt', 'POST /v1/replies/take']);
     assert.equal(seen[0].label, 'proj');
   });
   const code = await runScript('hooks/focus.mjs', E('http://127.0.0.1:1'), '{}');
@@ -166,31 +166,36 @@ test('toReadableMarkdown keeps headings and lists, drops code and links', () => 
   assert.equal(t, '# Title\n\nSee docs or\n\n- one\n- **two**');
 });
 
-test('extractQuestions takes the tts-questions block out of the reply', () => {
-  const r = extractQuestions('All done.\n\n```tts-questions\n1. Which branch?\n- Add tests?\n\n```\n');
-  assert.deepEqual(r.questions, ['Which branch?', 'Add tests?']);
-  assert.equal(r.text, 'All done.');
-  assert.deepEqual(extractQuestions('Nothing to ask?').questions, []);
+test('extractPauses turns marker lines into pauses at the end of the text before them', () => {
+  const r = extractPauses('Done.\n\nWhich branch?\n<!-- tts-pause: branch -->\n\nAdd tests?\n<!-- tts-pause -->\n');
+  assert.equal(r.text, 'Done.\n\nWhich branch?\n\nAdd tests?');
+  assert.deepEqual(r.pauses, [{ id: 'p1', at: 'Done.\n\nWhich branch?'.length - 1, label: 'branch' }, { id: 'p2', at: r.text.length - 1 }]);
+  assert.equal(r.text[r.pauses[0].at], '?');
+  assert.deepEqual(extractPauses('Nothing to wait for?').pauses, []);
+  assert.equal(extractPauses('<!-- tts-pause -->\nHello.').text, 'Hello.');   // nothing before it: ignored
 });
 
-test('hook passes the questions and shows the popup when the reply has them', async () => {
+test('hook passes pauses and shows the popup only when the reply has markers', async () => {
   await withServer(async (url, seen) => {
     await runHook(E(url, { TTS_AUTO_READ: 'reply' }),
-      JSON.stringify({ last_assistant_message: 'Parser fixed.\n\n```tts-questions\nWhich branch?\nAdd tests?\n```' }));
-    assert.equal(seen[0].text, 'Parser fixed.');
-    assert.deepEqual(seen[0].questions, ['Which branch?', 'Add tests?']);
+      JSON.stringify({ last_assistant_message: 'Parser fixed. Which branch?\n<!-- tts-pause -->\n\nThen tests.' }));
+    assert.equal(seen[0].text, 'Parser fixed. Which branch?\n\nThen tests.');
+    assert.deepEqual(seen[0].pauses, [{ id: 'p1', at: 'Parser fixed. Which branch?'.length - 1 }]);
+    assert.equal(seen[0].expectsReply, true);
     assert.equal(seen[0].popup, undefined);
+    await runHook(E(url, { TTS_AUTO_READ: 'reply' }), JSON.stringify({ last_assistant_message: 'No markers here.' }));
+    assert.equal(seen[1].pauses, undefined);
+    assert.equal(seen[1].popup, false);
   });
 });
 
-test('cli say passes repeated --question and next/answered call the right routes', async () => {
+test('cli next/answered call the right routes', async () => {
   await withServer(async (url, seen, urls) => {
     const env = E(url);
     await new Promise((resolve) => {
-      const p = spawn(process.execPath, [join(root, 'cli/tts.mjs'), 'say', '--question', 'A?', '--question', 'B?', 'Hello.'], { env: { ...process.env, ...env } });
+      const p = spawn(process.execPath, [join(root, 'cli/tts.mjs'), 'say', 'Hello.'], { env: { ...process.env, ...env } });
       p.on('close', resolve);
     });
-    assert.deepEqual(seen[0].questions, ['A?', 'B?']);
     for (const args of [['next'], ['answered', 'q1']]) {
       await new Promise((resolve) => {
         const p = spawn(process.execPath, [join(root, 'cli/tts.mjs'), ...args], { env: { ...process.env, ...env } });
@@ -198,5 +203,61 @@ test('cli say passes repeated --question and next/answered call the right routes
       });
     }
     assert.deepEqual(urls.slice(1), ['POST /v1/next', 'POST /v1/pauses/q1/answered']);
+  });
+});
+
+// ---- voice replies ----
+
+async function withReplyServer(fn) {
+  const seen = [];
+  const server = http.createServer((req, res) => {
+    let b = ''; req.on('data', (c) => (b += c));
+    req.on('end', () => {
+      seen.push({ method: req.method, url: req.url, body: JSON.parse(b || '{}') });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(req.url === '/v1/replies/take'
+        ? { replies: [{ seq: 1, pauseId: 'q1', label: 'Which branch?', text: 'use master' }] } : {}));
+    });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  try { await fn(`http://127.0.0.1:${server.address().port}`, seen); } finally { server.close(); }
+}
+
+test('the prompt hook hands over voice answers nobody collected', async () => {
+  await withReplyServer(async (url, seen) => {
+    const out = await new Promise((resolve) => {
+      let text = '';
+      const p = spawn(process.execPath, [join(root, 'hooks/focus.mjs')], { env: { ...process.env, ...E(url) } });
+      p.stdout.on('data', (c) => (text += c));
+      p.on('close', () => resolve(text));
+      p.stdin.end(JSON.stringify({ cwd: '/work/my-project' }));
+    });
+    const take = seen.find((c) => c.url === '/v1/replies/take');
+    assert.equal(take.body.source, 'my-project');
+    assert.equal(take.body.waitSeconds, 0);
+    const context = JSON.parse(out).hookSpecificOutput.additionalContext;
+    assert.match(context, /Which branch\?.*use master/);
+  });
+});
+
+test('the MCP wait_for_reply tool waits for this window\'s answers', async () => {
+  const { handle } = await import('../mcp/tts-mcp.mjs');
+  await withReplyServer(async (url, seen) => {
+    Object.assign(process.env, E(url));
+    const res = await handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'wait_for_reply', arguments: { timeoutSeconds: 5 } } });
+    const take = seen.find((c) => c.url === '/v1/replies/take');
+    assert.equal(take.body.waitSeconds, 5);
+    assert.ok(take.body.source);
+    assert.match(res.result.content[0].text, /use master/);
+  });
+});
+
+test('cli reply posts the answer', async () => {
+  await withReplyServer(async (url, seen) => {
+    await new Promise((resolve) => {
+      const p = spawn(process.execPath, [join(root, 'cli/tts.mjs'), 'reply', 'use', 'master'], { env: { ...process.env, ...E(url) } });
+      p.on('close', resolve);
+    });
+    assert.deepEqual(seen[0], { method: 'POST', url: '/v1/replies', body: { text: 'use master' } });
   });
 });

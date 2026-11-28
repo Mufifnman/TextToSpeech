@@ -54,6 +54,8 @@ namespace TextToSpeech
             gapSlider.Value = Math.Clamp(settings.SentenceGapMs, SentencePacing.MinGapMs, SentencePacing.MaxGapMs);
             gapText.Text = (int)gapSlider.Value + " ms";
             gapSlider.ValueChanged += (_, _) => Changed();
+            chunkBox.IsChecked = settings.ChunkLongSentences;
+            chunkBox.Click += (_, _) => Changed();
             popupOpacitySlider.Value = Math.Round(settings.PopupOpacity * 100);
             popupOpacityText.Text = (int)popupOpacitySlider.Value + "%";
             popupOpacitySlider.ValueChanged += (_, _) => Changed();
@@ -81,6 +83,10 @@ namespace TextToSpeech
             popupStaySlider.IsEnabled = popupAutoHideBox.IsChecked == true;
             markdownBox.IsChecked = settings.FormatMarkdown;
             playAllBox.IsChecked = settings.PlayAllByDefault;
+            rawBox.IsChecked = settings.ShowRawText;
+            rawBox.Click += (_, _) => Changed();
+            autoSendReplyBox.IsChecked = settings.AutoSendReply;
+            autoSendReplyBox.Click += (_, _) => Changed();
             markdownBox.Click += (_, _) => Changed();
             playAllBox.Click += (_, _) => Changed();
             mainTextSizeSlider.Value = Math.Clamp(settings.MainTextSize, 10, 40);
@@ -122,6 +128,7 @@ namespace TextToSpeech
             agentRulesButton.Visibility = settings.ApiEnabled ? Visibility.Visible : Visibility.Collapsed; // agents only exist through the local API
             popupAutoHideBox.IsEnabled = popupKeepBox.IsEnabled = popupUnfocusedBox.IsEnabled = showPopupBox.IsChecked == true;
             settings.SentenceGapMs = (int)Math.Round(gapSlider.Value);
+            settings.ChunkLongSentences = chunkBox.IsChecked == true;
             gapText.Text = settings.SentenceGapMs + " ms";
             settings.PopupOpacity = Math.Clamp(popupOpacitySlider.Value / 100.0, 0.3, 1.0);
             popupOpacityText.Text = (int)popupOpacitySlider.Value + "%";
@@ -138,7 +145,9 @@ namespace TextToSpeech
             popupStayText.Text = StayText(settings.PopupStayOpenSeconds);
             popupStaySlider.IsEnabled = popupAutoHideBox.IsChecked == true;
             settings.FormatMarkdown = markdownBox.IsChecked == true;
+            settings.ShowRawText = rawBox.IsChecked == true;
             settings.PlayAllByDefault = playAllBox.IsChecked == true;
+            settings.AutoSendReply = autoSendReplyBox.IsChecked == true;
             settings.MainTextSize = mainTextSizeSlider.Value;
             mainTextSizeText.Text = (int)mainTextSizeSlider.Value + " pt";
             settings.AutoClearAfterReading = autoClearBox.IsChecked == true;
