@@ -241,16 +241,9 @@ namespace TextToSpeech.Api
                     }
                 }
             }
-            if (r.Questions != null)
+            if (r.ExpectsReply == true && (r.Pauses?.Count ?? 0) == 0)
             {
-                if (r.Questions.Count > 50 || r.Questions.Any(q => q == null || q.Length > 1000))
-                {
-                    throw ApiException.BadRequest("At most 50 questions of at most 1000 characters each.", "bad_questions");
-                }
-            }
-            if (r.ExpectsReply == true && (r.Questions?.Count ?? 0) == 0 && (r.Pauses?.Count ?? 0) == 0)
-            {
-                throw ApiException.BadRequest("expectsReply needs questions or pauses: the reply answers one of them.", "reply_needs_pause");
+                throw ApiException.BadRequest("expectsReply needs pauses: the reply answers one of them.", "reply_needs_pause");
             }
             if (r.Voice != null || r.Rate.HasValue || r.Volume.HasValue)
             {

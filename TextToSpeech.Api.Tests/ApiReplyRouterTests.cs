@@ -15,7 +15,7 @@ namespace TextToSpeech.Api.Tests
             router.HandleAsync(Req.Make(method, path, body));
 
         [Fact]
-        public async Task Speak_with_expectsReply_and_no_questions_is_refused()
+        public async Task Speak_with_expectsReply_and_no_pauses_is_refused()
         {
             var r = await Send("POST", "/v1/speak", "{\"text\":\"Hello.\",\"expectsReply\":true}");
             Assert.Equal(400, r.Status);
@@ -26,7 +26,7 @@ namespace TextToSpeech.Api.Tests
         public async Task A_reply_travels_from_post_to_take()
         {
             var speak = await Send("POST", "/v1/speak",
-                "{\"text\":\"Done.\",\"source\":\"claude-code\",\"questions\":[\"Which branch?\"],\"expectsReply\":true}");
+                "{\"text\":\"Done. Which branch?\",\"source\":\"claude-code\",\"pauses\":[{\"id\":\"q1\",\"label\":\"Which branch?\",\"at\":6}],\"expectsReply\":true}");
             Assert.Equal(202, speak.Status);
             rig.Finish(0);
             rig.Finish(1);
@@ -42,7 +42,7 @@ namespace TextToSpeech.Api.Tests
             var replies = JsonDocument.Parse(take.Json!).RootElement.GetProperty("replies");
             Assert.Equal(1, replies.GetArrayLength());
             Assert.Equal("master", replies[0].GetProperty("text").GetString());
-            Assert.Equal("Which branch?", replies[0].GetProperty("question").GetString());
+            Assert.Equal("Which branch?", replies[0].GetProperty("label").GetString());
         }
 
         [Theory]

@@ -40,31 +40,30 @@ allow agents, headphones only, quiet hours, what switching windows does, and whe
 the front (off by default). Claude can ask with the `reading_policy` tool, and can mute itself with `mute_reading`,
 but cannot loosen your rules.
 
-## Questions that wait for your answer
+## Pause points (optional)
 
-Give Claude's questions to the app instead of leaving them buried in the reply, and reading stops after each one so you can
-answer (for example by dictating into the window) before the next is read. The app never decides what is a question: the
-caller passes them in.
+A caller can mark spots where reading stops and waits, for example after a question it wants answered (by dictating into
+the window, say) before the rest is read. This is only something the caller may use: the app never detects questions or
+adds pauses itself, and nothing in reading depends on them. A question is simply part of the text.
 
-- MCP `speak` takes `questions` (a list); CLI: `tts say --question "Which branch?" --question "Add tests?" "Done with the parser."`.
-- With the auto-read hook, Claude ends a reply with a fenced block that has the info string `tts-questions`, one question per
-  line. The hook takes the block out of the text and passes it as the questions, and shows the popup.
-- Reading stops after each question (it shows as a numbered list, read as "One. ..."). Continue with Play in the popup or
-  window, or from Claude: `next_question` (continue), `mark_answered` with the id `q1`, `q2`, ... (skip a question you
-  already answered). The Play all button in the popup and window reads straight through without stopping, for the current
-  text; Settings can make that the default.
+- MCP `speak` takes `pauses` (a list of `{ id, label?, at }`, `at` being a character offset into the text).
+- With the auto-read hook, a reply can contain a line of its own, `<!-- tts-pause -->` (or `<!-- tts-pause: what you wait for -->`),
+  where reading should stop. The hook removes the line and passes the spot as a pause, and shows the popup. A reply
+  without markers has no pauses.
+- Reading stops after the paragraph or list item holding the spot. Continue with Play in the popup or window, or from
+  Claude: `next_question` (continue) or `mark_answered` with the pause id (skip one you already answered). The Play all
+  button reads straight through for the current text; Settings can make that the default.
 
-Paste this into your CLAUDE.md so Claude does it every time:
+To use it every time, put this in your CLAUDE.md:
 
 ````
-When you finish a reply and need answers from me, end the reply with a fenced block tagged tts-questions, one question
-per line, in the order to ask (no other text in the block). Use headings and lists in the reply freely; they are laid out in the reading popup
-and never spoken. Keep each question short enough to be understood when heard on its own.
+When you ask me a question I should answer before you go on, put a line containing only <!-- tts-pause --> right after it.
+Use headings and lists in the reply freely; they are laid out in the reading popup and never spoken.
 ````
 
 ## Voice replies
 
-Pass `expectsReply` with your questions (MCP `speak`, or `tts say --expects-reply --question "..."`) and the user can answer
+Pass `expectsReply` with your pause points (MCP `speak`; the hook does it for every `<!-- tts-pause -->` marker; CLI `tts say --expects-reply`; put the question in the pause label if you want it shown) and the user can answer
 by voice: the hotkey (Ctrl+Alt+V) opens a reply box in the app popup and starts Handy; the words go to the app, not into
 another window. Receive them with the MCP tool `wait_for_reply`, or `tts replies --wait 60`. Answers that arrive after the
 turn ended are added to the user's next prompt by the plugin. See `docs/design/voice-replies.md`.

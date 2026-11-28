@@ -283,7 +283,7 @@ namespace TextToSpeech
                 if (p.IsReplyOpen)
                 {
                     // The question moved on, or was answered another way (Play, Clear): follow it, or close the box.
-                    // Between two questions reading is speaking and nothing waits: keep the box (and what was dictated) then.
+                    // Between two pause points reading is speaking and nothing waits: keep the box (and what was dictated) then.
                     var waiting = api?.Host.Snapshot().ReplyWaiting;
                     if (waiting != null) p.SetReplyPrompt(ReplyPrompt(waiting));
                     else if (!playing) EndReply(p);
@@ -305,7 +305,7 @@ namespace TextToSpeech
         private bool handyRecording;
 
         private static string ReplyPrompt(ReplyWaitingDto waiting) =>
-            string.IsNullOrWhiteSpace(waiting.Question) ? "Reply to " + waiting.Source : "Reply to " + waiting.Source + ": " + waiting.Question;
+            string.IsNullOrWhiteSpace(waiting.Label) ? "Reply to " + waiting.Source : "Reply to " + waiting.Source + ": " + waiting.Label;
 
         /// <summary>
         /// The reply hotkey. First press: opens the reply box for the question a program is waiting on and starts Handy.

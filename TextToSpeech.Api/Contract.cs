@@ -37,12 +37,11 @@ namespace TextToSpeech.Api
     /// <param name="Voice">Reserved: rejected for now (use PUT /v1/voice). Same for Rate and Volume.</param>
     /// <param name="Agent">Who is asking. Set, the request goes through arbitration (policy and turn taking); left out, it is spoken straight away as before.</param>
     /// <param name="Pauses">Places where reading stops and waits. The caller decides; the app never guesses what is a question.</param>
-    /// <param name="Questions">Shorthand: the questions are added to the end of the text as a numbered list, each followed by a pause.</param>
     /// <param name="PlayAll">Read through the pauses of this text without stopping. Default: the app's "play all by default" setting.</param>
-    /// <param name="ExpectsReply">The caller wants the user's answer to each question or pause point handed back (see <c>POST /v1/replies/take</c>). Needs questions or pauses.</param>
+    /// <param name="ExpectsReply">The caller wants the user's answer to each question or pause point handed back (see <c>POST /v1/replies/take</c>). Needs pauses (the label can say what is asked).</param>
     public sealed record SpeakRequest(string? Text, string? Source, string? Mode, bool? ApplyFilters, bool? Popup,
         string? Voice, int? Rate, int? Volume, TextToSpeech.Api.Arbitration.AgentRef? Agent = null,
-        IReadOnlyList<PauseRequest>? Pauses = null, IReadOnlyList<string>? Questions = null, bool? PlayAll = null,
+        IReadOnlyList<PauseRequest>? Pauses = null, bool? PlayAll = null,
         bool? ExpectsReply = null);
 
     /// <param name="Id">Name used to mark it answered later. Default: m1, m2...</param>
@@ -101,12 +100,12 @@ namespace TextToSpeech.Api
         PausedAtDto? PausedAt = null, IReadOnlyList<PauseDto>? Pauses = null, bool PlayAll = false,
         ReplyWaitingDto? ReplyWaiting = null);
 
-    /// <summary>A caller that asked for the answer (<c>expectsReply</c>) is waiting at this question.</summary>
-    public sealed record ReplyWaitingDto(string SessionId, string Source, string PauseId, string? Question, int Number, int Of);
+    /// <summary>A caller that asked for the answer (<c>expectsReply</c>) is waiting at this pause point.</summary>
+    public sealed record ReplyWaitingDto(string SessionId, string Source, string PauseId, string? Label, int Number, int Of);
 
     /// <param name="Seq">Increases with every reply, starting at 1.</param>
-    /// <param name="Question">The label of the pause point that was answered.</param>
-    public sealed record ReplyDto(long Seq, string SessionId, string Source, string PauseId, string? Question, string Text, DateTimeOffset At);
+    /// <param name="Label">The label of the pause point that was answered (what was asked), if the caller gave one.</param>
+    public sealed record ReplyDto(long Seq, string SessionId, string Source, string PauseId, string? Label, string Text, DateTimeOffset At);
 
     public sealed record RepliesResponse(IReadOnlyList<ReplyDto> Replies);
 

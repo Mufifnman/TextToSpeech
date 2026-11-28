@@ -6,7 +6,7 @@ namespace TextToSpeech.Api.Arbitration
     /// and take turns through <see cref="ReadArbiter"/>. Call on the UI thread.
     /// </summary>
     /// <summary>What travels with waiting text through the arbiter: the pause points of the request.</summary>
-    internal sealed record SpeakExtras(IReadOnlyList<PauseRequest>? Pauses, IReadOnlyList<string>? Questions, bool? PlayAll, bool? ExpectsReply = null);
+    internal sealed record SpeakExtras(IReadOnlyList<PauseRequest>? Pauses, bool? PlayAll, bool? ExpectsReply = null);
 
     public sealed class ArbitratedHost : IReadingHost, IArbiterHost
     {
@@ -47,7 +47,7 @@ namespace TextToSpeech.Api.Arbitration
             }
             var extras = extra as SpeakExtras;
             lastSpoken = inner.SpeakAsync(new SpeakRequest(text, agent.Label, mode, null, null, null, null, null,
-                Pauses: extras?.Pauses, Questions: extras?.Questions, PlayAll: extras?.PlayAll,
+                Pauses: extras?.Pauses, PlayAll: extras?.PlayAll,
                 ExpectsReply: extras?.ExpectsReply)).GetAwaiter().GetResult();
             if (frontedFor != agent.Id)
             {
@@ -168,8 +168,8 @@ namespace TextToSpeech.Api.Arbitration
                 return Task.FromResult(new SpeakResponse("", 0, "idle", 0, true, "denied", string.Join(" ", decision.Reasons)));
             }
             lastSpoken = null;
-            var extras = request.Pauses != null || request.Questions != null || request.PlayAll != null || request.ExpectsReply != null
-                ? new SpeakExtras(request.Pauses, request.Questions, request.PlayAll, request.ExpectsReply)
+            var extras = request.Pauses != null || request.PlayAll != null || request.ExpectsReply != null
+                ? new SpeakExtras(request.Pauses, request.PlayAll, request.ExpectsReply)
                 : null;
             var result = arbiter.Submit(request.Agent, request.Text!, request.Mode ?? "queue", policy().MaxPendingPerAgent, extras);
             switch (result.Outcome)

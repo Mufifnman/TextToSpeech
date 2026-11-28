@@ -7,9 +7,16 @@ namespace TextToSpeech.Api.Tests
     {
         private readonly HostRig rig = new();
 
+        private const string Marked = "Done with the parser.\n\nWhich branch?\n\nAdd tests?";
+
+        // The caller marks the spots; the app adds and detects nothing.
         private Task<SpeakResponse> Ask(bool expectsReply = true, string source = "claude-code") =>
-            rig.Host.SpeakAsync(new SpeakRequest("Done with the parser.", source, null, null, null, null, null, null,
-                Questions: new[] { "Which branch?", "Add tests?" }, ExpectsReply: expectsReply));
+            rig.Host.SpeakAsync(new SpeakRequest(Marked, source, null, null, null, null, null, null,
+                Pauses: new[]
+                {
+                    new PauseRequest("q1", "Which branch?", Marked.IndexOf("Which", StringComparison.Ordinal)),
+                    new PauseRequest("q2", "Add tests?", Marked.IndexOf("Add", StringComparison.Ordinal)),
+                }, ExpectsReply: expectsReply));
 
         private void ReachFirstQuestion()
         {
@@ -25,7 +32,7 @@ namespace TextToSpeech.Api.Tests
             var waiting = rig.Host.Snapshot().ReplyWaiting;
             Assert.NotNull(waiting);
             Assert.Equal("q1", waiting!.PauseId);
-            Assert.Equal("Which branch?", waiting.Question);
+            Assert.Equal("Which branch?", waiting.Label);
             Assert.Equal("claude-code", waiting.Source);
             Assert.Equal(1, waiting.Number);
             Assert.Equal(2, waiting.Of);
@@ -48,8 +55,8 @@ namespace TextToSpeech.Api.Tests
             var reply = await rig.Host.SubmitReplyAsync(new ReplyRequest("  use master  ", null, null));
             Assert.Equal("use master", reply.Text);
             Assert.Equal("q1", reply.PauseId);
-            Assert.Equal("Which branch?", reply.Question);
-            Assert.Equal("Two. Add tests?", rig.Engine.Calls[2].Text);
+            Assert.Equal("Which branch?", reply.Label);
+            Assert.Equal("Add tests?", rig.Engine.Calls[2].Text);
             Assert.Contains(rig.Events, e => e.Type == "reply" && e.Detail == "q1");
 
             var taken = await rig.Host.TakeRepliesAsync(new TakeRepliesRequest("claude-code", null, null));
@@ -114,7 +121,7 @@ namespace TextToSpeech.Api.Tests
             await Ask();
             var reply = await rig.Host.SubmitReplyAsync(new ReplyRequest("yes", null, "q2"));
             Assert.Equal("q2", reply.PauseId);
-            Assert.Equal("Add tests?", reply.Question);
+            Assert.Equal("Add tests?", reply.Label);
             Assert.Equal(new[] { "pending", "answered" }, rig.Host.Snapshot().Pauses!.Select(p => p.State));
         }
 
@@ -127,10 +134,10 @@ namespace TextToSpeech.Api.Tests
         }
 
         [Fact]
-        public async Task Expects_reply_without_questions_is_refused()
+        public async Task Expects_reply_without_pauses_is_refused()
         {
             var e = await Assert.ThrowsAsync<ApiException>(() => rig.Host.SpeakAsync(
-                new SpeakRequest("No questions.", "claude-code", null, null, null, null, null, null, ExpectsReply: true)));
+                new SpeakRequest("No pauses.", "claude-code", null, null, null, null, null, null, ExpectsReply: true)));
             Assert.Equal("reply_needs_pause", e.Code);
         }
     }
