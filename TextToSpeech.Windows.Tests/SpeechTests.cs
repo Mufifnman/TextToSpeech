@@ -33,6 +33,15 @@ public class WordTimingEstimatorTests
         Assert.True(second > first);
     }
 
+    [Fact]
+    public void APath_GetsMoreTimeThanPlainLettersOfTheSameLength()
+    {
+        // The engine reads the symbols aloud ("backslash", "dot"), so the highlight must not run ahead of the voice.
+        var plain = WordTimingEstimator.Estimate("abcdefghijkl next", 4.0);
+        var path = WordTimingEstimator.Estimate(@"C:\Git\a.ps1, next", 4.0);
+        Assert.True(path[1].StartSeconds - path[0].StartSeconds > plain[1].StartSeconds - plain[0].StartSeconds);
+    }
+
     [Theory]
     [InlineData("", 2.0)]
     [InlineData("   ", 2.0)]

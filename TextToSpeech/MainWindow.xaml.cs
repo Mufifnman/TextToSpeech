@@ -860,7 +860,7 @@ namespace TextToSpeech
         {
             autoClearTimer.Stop();
             // New text or a new read in the meantime cancels the clear.
-            if (settings.AutoClearAfterReading && !reading.IsPlaying && document.IsAtEnd && reading.PausedAt == null) reading.Clear();
+            if (settings.AutoClearAfterReading && !reading.IsPlaying && document.IsAtEnd && reading.PausedAt == null && !reading.ClearHeld) reading.Clear();
         }
 
         private void OnReadingFinished()
