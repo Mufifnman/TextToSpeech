@@ -60,15 +60,19 @@ namespace TextToSpeech
             expiryHoursBox.Text = (settings.AgentPendingExpiryMinutes > 0 ? settings.AgentPendingExpiryMinutes / 60.0 : 4.0)
                 .ToString("0.##", CultureInfo.CurrentCulture);
             expiryHoursBox.IsEnabled = expireBox.IsChecked == true;
+            inboxDiskBox.IsChecked = settings.AgentInboxOnDisk;
+            inboxExpireBox.IsChecked = settings.AgentInboxExpiryDays > 0;
+            inboxDaysBox.Text = (settings.AgentInboxExpiryDays > 0 ? settings.AgentInboxExpiryDays : 30).ToString(CultureInfo.CurrentCulture);
+            inboxDaysBox.IsEnabled = inboxExpireBox.IsChecked == true;
             foreach (var c in AutoReadChoices) autoReadBox.Items.Add(c.Label);
             foreach (var c in FocusChoices) focusBox.Items.Add(c.Label);
             autoReadBox.SelectedIndex = Math.Max(0, Array.FindIndex(AutoReadChoices, c => c.Value == settings.AgentAutoRead));
             focusBox.SelectedIndex = Math.Max(0, Array.FindIndex(FocusChoices, c => c.Value == settings.AgentFocusMode));
 
-            foreach (CheckBox box in new[] { enabledBox, headphonesBox, frontBox, expireOnPromptBox, expireBox, quietEnabledBox }) box.Click += (_, _) => Changed();
+            foreach (CheckBox box in new[] { enabledBox, headphonesBox, frontBox, expireOnPromptBox, expireBox, quietEnabledBox, inboxDiskBox, inboxExpireBox }) box.Click += (_, _) => Changed();
             quietFrom.Changed += Changed;
             quietTo.Changed += Changed;
-            foreach (TextBox box in new[] { expiryHoursBox }) box.LostFocus += (_, _) => Changed();
+            foreach (TextBox box in new[] { expiryHoursBox, inboxDaysBox }) box.LostFocus += (_, _) => Changed();
             autoReadBox.SelectionChanged += (_, _) => Changed();
             focusBox.SelectionChanged += (_, _) => Changed();
             loading = false;
@@ -107,6 +111,23 @@ namespace TextToSpeech
                 int keep = settings.AgentPendingExpiryMinutes > 0 ? settings.AgentPendingExpiryMinutes : 240;
                 settings.AgentPendingExpiryMinutes = keep;
                 expiryHoursBox.Text = (keep / 60.0).ToString("0.##", CultureInfo.CurrentCulture);
+            }
+
+            settings.AgentInboxOnDisk = inboxDiskBox.IsChecked == true;
+            inboxDaysBox.IsEnabled = inboxExpireBox.IsChecked == true;
+            if (inboxExpireBox.IsChecked != true)
+            {
+                settings.AgentInboxExpiryDays = 0;
+            }
+            else if (int.TryParse(inboxDaysBox.Text.Trim(), NumberStyles.Integer, CultureInfo.CurrentCulture, out int days) && days >= 1 && days <= 365)
+            {
+                settings.AgentInboxExpiryDays = days;
+            }
+            else
+            {
+                int keep = settings.AgentInboxExpiryDays > 0 ? settings.AgentInboxExpiryDays : 30;
+                settings.AgentInboxExpiryDays = keep;
+                inboxDaysBox.Text = keep.ToString(CultureInfo.CurrentCulture);
             }
             settings.Save();
         }

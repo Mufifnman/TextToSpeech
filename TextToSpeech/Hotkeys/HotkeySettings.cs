@@ -29,6 +29,9 @@ namespace TextToSpeech.Hotkeys
         /// </summary>
         public string ReplyByVoice { get; set; } = "Ctrl+Alt+Space";
 
+        /// <summary>Opens the inbox of reads kept during quiet hours (shows the window first).</summary>
+        public string OpenInbox { get; set; } = "Ctrl+Alt+I";
+
         public static HotkeyBinding Default(string name) => name switch
         {
             nameof(ReadSelection) => new(ModifierKeys.Alt, Key.R),
@@ -38,6 +41,7 @@ namespace TextToSpeech.Hotkeys
             nameof(PlayPause) => new(ModifierKeys.Alt, Key.Space),
             nameof(ClearAll) => new(ModifierKeys.Alt, Key.Delete),
             nameof(ReplyByVoice) => new(ModifierKeys.Control | ModifierKeys.Alt, Key.Space),
+            nameof(OpenInbox) => new(ModifierKeys.Control | ModifierKeys.Alt, Key.I),
             _ => new(ModifierKeys.Control | ModifierKeys.Alt, Key.O),
         };
 
@@ -48,6 +52,7 @@ namespace TextToSpeech.Hotkeys
         public HotkeyBinding GetPlayPause() => Resolve(PlayPause, nameof(PlayPause));
         public HotkeyBinding GetClearAll() => Resolve(ClearAll, nameof(ClearAll));
         public HotkeyBinding GetReplyByVoice() => Resolve(ReplyByVoice, nameof(ReplyByVoice));
+        public HotkeyBinding GetOpenInbox() => Resolve(OpenInbox, nameof(OpenInbox));
         public HotkeyBinding GetReadRegion() => Resolve(ReadRegion, nameof(ReadRegion));
 
         private static HotkeyBinding Resolve(string text, string name) =>

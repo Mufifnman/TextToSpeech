@@ -13,6 +13,8 @@ namespace TextToSpeech.Shell
         Action Stop,
         Action<bool> SetShowPopup,
         Action<bool> SetStartWithWindows,
+        Action OpenInbox,
+        Action ToggleQuietSkip,
         Action Exit);
 
     /// <summary>The notification-area icon: click to show the window, right-click for the menu.</summary>
@@ -22,6 +24,12 @@ namespace TextToSpeech.Shell
         private readonly MenuItem popupItem;
         private readonly MenuItem startupItem;
         private readonly MenuItem playPauseItem;
+        private readonly MenuItem inboxItem;
+        private readonly MenuItem quietItem;
+        private string baseTip = "Text to Speech";
+        private int waitingCount;
+
+        private string Tip() => waitingCount == 0 ? baseTip : baseTip + " - " + waitingCount + (waitingCount == 1 ? " read waiting" : " reads waiting");
 
         public TrayIcon(TrayActions actions, bool showPopup, bool startWithWindows)
         {
@@ -33,6 +41,11 @@ namespace TextToSpeech.Shell
             menu.Items.Add(Item("Back", actions.Back));
             menu.Items.Add(Item("Skip", actions.Skip));
             menu.Items.Add(Item("Stop", actions.Stop));
+            menu.Items.Add(new Separator());
+            inboxItem = Item("Inbox", actions.OpenInbox);
+            menu.Items.Add(inboxItem);
+            quietItem = Item("Skip quiet hours for now", actions.ToggleQuietSkip);
+            menu.Items.Add(quietItem);
             menu.Items.Add(new Separator());
             popupItem = new MenuItem { Header = "Show reading popup", IsCheckable = true, IsChecked = showPopup };
             popupItem.Click += (_, _) => actions.SetShowPopup(popupItem.IsChecked);
@@ -83,9 +96,19 @@ namespace TextToSpeech.Shell
             startupItem.IsChecked = startWithWindows;
         }
 
+        /// <summary>The count of reads waiting in the inbox (shown in the tooltip and the menu) and whether quiet hours are being skipped.</summary>
+        public void SetInbox(int waiting, bool quietSkipped)
+        {
+            inboxItem.Header = waiting == 0 ? "Inbox" : "Inbox (" + waiting + " waiting)";
+            quietItem.Header = quietSkipped ? "Resume quiet hours" : "Skip quiet hours for now";
+            waitingCount = waiting;
+            icon.ToolTipText = Tip();
+        }
+
         public void SetState(string text, bool playing)
         {
-            icon.ToolTipText = text;
+            baseTip = text;
+            icon.ToolTipText = Tip();
             playPauseItem.Header = playing ? "Pause" : "Resume";
         }
 

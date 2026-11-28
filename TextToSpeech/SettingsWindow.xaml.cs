@@ -238,7 +238,7 @@ namespace TextToSpeech
         }
 
         // ---- hotkeys ----
-        private IEnumerable<TextBox> HotkeyBoxes() => new[] { readBox, readShowBox, summonBox, regionBox, regionQuietBox, playPauseBox, clearBox, replyBox };
+        private IEnumerable<TextBox> HotkeyBoxes() => new[] { readBox, readShowBox, summonBox, regionBox, regionQuietBox, playPauseBox, clearBox, replyBox, inboxBox };
 
         private HotkeyBinding GetBinding(string name) => name switch
         {
@@ -249,6 +249,7 @@ namespace TextToSpeech
             nameof(HotkeySettings.PlayPause) => hotkeys.GetPlayPause(),
             nameof(HotkeySettings.ClearAll) => hotkeys.GetClearAll(),
             nameof(HotkeySettings.ReplyByVoice) => hotkeys.GetReplyByVoice(),
+            nameof(HotkeySettings.OpenInbox) => hotkeys.GetOpenInbox(),
             _ => hotkeys.GetReadRegion(),
         };
 
@@ -264,6 +265,7 @@ namespace TextToSpeech
                 case nameof(HotkeySettings.PlayPause): hotkeys.PlayPause = text; break;
                 case nameof(HotkeySettings.ClearAll): hotkeys.ClearAll = text; break;
                 case nameof(HotkeySettings.ReplyByVoice): hotkeys.ReplyByVoice = text; break;
+                case nameof(HotkeySettings.OpenInbox): hotkeys.OpenInbox = text; break;
                 default: hotkeys.ReadRegion = text; break;
             }
         }

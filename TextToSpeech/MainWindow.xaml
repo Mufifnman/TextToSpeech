@@ -260,6 +260,20 @@
                             <ContextMenu x:Name="filtersMenu" />
                         </Button.ContextMenu>
                     </Button>
+                    <Button x:Name="inboxButton" Click="InboxButton_Click" Style="{StaticResource BarButton}"
+                            AutomationProperties.Name="Inbox" ToolTip="Inbox: reads that arrived during quiet hours and were kept, not played (Ctrl+Alt+I)">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE715;" FontFamily="{StaticResource IconFont}" FontSize="14" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="inboxCountText" Text="" FontWeight="SemiBold" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Popup x:Name="inboxPopup" PlacementTarget="{Binding ElementName=inboxButton}" Placement="Top" StaysOpen="False" AllowsTransparency="True">
+                        <Border Style="{StaticResource PopupPanel}">
+                            <ScrollViewer MaxHeight="360" MinWidth="340" MaxWidth="460" VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="inboxList" Margin="2"/>
+                            </ScrollViewer>
+                        </Border>
+                    </Popup>
                     <Button x:Name="settingsButton" Content="&#xE713;" FontFamily="{StaticResource IconFont}" Click="Settings_Click" Style="{StaticResource BarButton}"
                             ToolTip="Settings: OCR engine, window opacity, bring up while playing"/>
                 </StackPanel>

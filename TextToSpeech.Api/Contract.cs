@@ -122,9 +122,10 @@ namespace TextToSpeech.Api
     /// <param name="State">pending, waiting (reading is stopped here) or answered.</param>
     public sealed record PauseDto(string SessionId, string Id, string? Label, string State);
 
-    /// <param name="Decision">Only with an agent: speaking, waiting, skipped or denied. Waiting text has no session yet (SessionId is empty).</param>
+    /// <param name="InboxId">With Decision "queued": the read was kept in the inbox (quiet hours) and not played; this id removes or plays it later.</param>
+    /// <param name="Decision">Speaking, waiting, skipped, denied or queued (quiet hours; only agents get the first four unless a plain caller is queued). Waiting text has no session yet (SessionId is empty).</param>
     public sealed record SpeakResponse(string SessionId, int Revision, string State, int QueuePosition, bool Skipped,
-        string? Decision = null, string? Reason = null, string? HeldBy = null);
+        string? Decision = null, string? Reason = null, string? HeldBy = null, string? InboxId = null);
 
     /// <param name="State">active (waiting to be read) or used (the real read arrived; kept only until it times out so leftovers are cleared).</param>
     public sealed record PrewarmHintDto(string Key, string State, int Sentences, int SecondsLeft);
@@ -139,8 +140,17 @@ namespace TextToSpeech.Api
 
     public sealed record AgentDto(string Id, string Label, int Priority, bool IsHolder, bool IsFocused, int Waiting, int WaitPosition);
 
+    /// <param name="QuietSkippedUntil">Set while "skip quiet hours for now" is on: when quiet hours would normally end.</param>
     public sealed record PolicyResponse(bool MayRead, IReadOnlyList<string> Reasons, TextToSpeech.Api.Arbitration.ReadPolicy Policy,
-        bool? HeadphonesConnected, string? MutedUntil);
+        bool? HeadphonesConnected, string? MutedUntil, string? QuietSkippedUntil = null);
+
+    /// <param name="Source">Who sent it. Text is the full text kept.</param>
+    public sealed record InboxItemDto(string Id, string Source, string Text, DateTimeOffset Added, string? AgentId, string? App, string? Window);
+
+    public sealed record InboxResponse(IReadOnlyList<InboxItemDto> Items, int Count);
+
+    /// <summary>What happened to a play request: how many items were sent to be read.</summary>
+    public sealed record InboxPlayResponse(int Played, InboxResponse Inbox);
 
     public sealed record ArbiterStatus(IReadOnlyList<AgentDto> Agents, string? HolderId, string? FocusedId, PolicyResponse Policy);
 

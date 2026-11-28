@@ -135,6 +135,12 @@ namespace TextToSpeech
         /// <summary>Typing a prompt in an agent's window drops the text that was waiting for it.</summary>
         public bool AgentExpireOnPrompt { get; set; } = true;
 
+        /// <summary>Keep reads queued during quiet hours on disk (inbox.json in the app data folder) so they survive a restart. Off: memory only.</summary>
+        public bool AgentInboxOnDisk { get; set; } = true;
+
+        /// <summary>Inbox reads older than this many days are dropped; 0 (the default) keeps them until played or dismissed.</summary>
+        public int AgentInboxExpiryDays { get; set; } = 0;
+
         public TextToSpeech.Api.Arbitration.ReadPolicy ToReadPolicy() => new()
         {
             Enabled = AgentReadingEnabled,

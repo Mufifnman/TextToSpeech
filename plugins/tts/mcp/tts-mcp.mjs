@@ -10,7 +10,7 @@ const str = (description) => ({ type: 'string', description });
 const num = (description) => ({ type: 'number', description });
 
 export const TOOLS = [
-  { name: 'speak', description: 'Read text aloud with the Text to Speech app. Use mode "if-idle" for short announcements that should not interrupt anything. Several Claude windows take turns: the answer says decision "speaking", "waiting" (another window is reading; this text is read when it is done or when the user switches to this window), "skipped" or "denied" (the user\'s rules, such as headphones or quiet hours, say no: do not retry).',
+  { name: 'speak', description: 'Read text aloud with the Text to Speech app. Use mode "if-idle" for short announcements that should not interrupt anything. Several Claude windows take turns: the answer says decision "speaking", "waiting" (another window is reading; this text is read when it is done or when the user switches to this window), "skipped", "queued" (quiet hours: the text was kept in the user\'s inbox, not played, and the answer has an inboxId; do not resend) or "denied" (the user\'s rules, such as headphones, say no: do not retry).',
     inputSchema: { type: 'object', required: ['text'], properties: {
       text: str('The text to read.'),
       mode: { type: 'string', enum: ['queue', 'interrupt', 'if-idle'], description: 'queue (default), interrupt (speak now, keep the rest for later) or if-idle (skip if anything is playing or waiting).' },

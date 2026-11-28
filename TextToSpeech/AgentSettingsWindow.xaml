@@ -14,7 +14,7 @@
                   ToolTip="Uses the default Windows output device type. If it cannot tell, agents stay quiet."/>
         <DockPanel Margin="0,0,0,10">
             <CheckBox x:Name="quietEnabledBox" Content="Quiet hours" VerticalAlignment="Center" Width="130"
-                      ToolTip="Agents stay quiet between these times. Reading you start yourself (hotkeys, buttons) is never held back."/>
+                      ToolTip="Between these times, reads from agents and other programs are kept in the inbox, not played. Reading you start yourself (hotkeys, buttons) is never held back."/>
             <StackPanel x:Name="quietHost" Orientation="Horizontal"/>
         </DockPanel>
 
@@ -36,6 +36,16 @@
             <TextBlock Text="After" VerticalAlignment="Center" Margin="0,0,6,0"/>
             <TextBox x:Name="expiryHoursBox" AutomationProperties.Name="Hours before waiting text is dropped" Width="56" ToolTip="Hours, 0.1 to 168."/>
             <TextBlock Text=" hours" VerticalAlignment="Center"/>
+        </DockPanel>
+
+        <TextBlock Text="Inbox (reads kept during quiet hours)" FontWeight="SemiBold" Margin="0,0,0,4"/>
+        <CheckBox x:Name="inboxDiskBox" Content="Keep the inbox on disk so it survives a restart" Margin="0,0,0,6"
+                  ToolTip="Saved as plain text in the app data folder. Off: the inbox is lost when the app closes."/>
+        <CheckBox x:Name="inboxExpireBox" Content="Drop inbox reads that are older than a number of days" Margin="0,0,0,4"/>
+        <DockPanel Margin="22,0,0,10">
+            <TextBlock Text="After" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <TextBox x:Name="inboxDaysBox" AutomationProperties.Name="Days before inbox reads are dropped" Width="56" ToolTip="Whole days, 1 to 365."/>
+            <TextBlock Text=" days" VerticalAlignment="Center"/>
         </DockPanel>
 
         <TextBlock Text="Your screen" FontWeight="SemiBold" Margin="0,0,0,4"/>

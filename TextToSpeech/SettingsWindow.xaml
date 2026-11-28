@@ -143,7 +143,7 @@
                     <ColumnDefinition Width="160"/>
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
-                    <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                    <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
                 </Grid.RowDefinitions>
                 <TextBlock Text="Read selected text" Margin="0,4,12,4" ToolTip="The window stays hidden"/>
                 <TextBox x:Name="readBox" AutomationProperties.Name="Hotkey: read selected text" Grid.Column="1" IsReadOnly="True" Margin="0,2" Tag="ReadSelection" PreviewKeyDown="Capture_PreviewKeyDown"/>
@@ -161,6 +161,8 @@
                 <TextBox x:Name="clearBox" AutomationProperties.Name="Hotkey: clear everything" Grid.Row="6" Grid.Column="1" IsReadOnly="True" Margin="0,2" Tag="ClearAll" PreviewKeyDown="Capture_PreviewKeyDown"/>
                 <TextBlock Text="Reply by voice" Grid.Row="7" Margin="0,4,12,4" ToolTip="Opens the reply box for the program that is waiting for your answer and starts Handy's dictation"/>
                 <TextBox x:Name="replyBox" AutomationProperties.Name="Hotkey: reply by voice" Grid.Row="7" Grid.Column="1" IsReadOnly="True" Margin="0,2" Tag="ReplyByVoice" PreviewKeyDown="Capture_PreviewKeyDown"/>
+                <TextBlock Text="Open the inbox" Grid.Row="8" Margin="0,4,12,4" ToolTip="Shows the window with the reads that were kept during quiet hours"/>
+                <TextBox x:Name="inboxBox" AutomationProperties.Name="Hotkey: open the inbox" Grid.Row="8" Grid.Column="1" IsReadOnly="True" Margin="0,2" Tag="OpenInbox" PreviewKeyDown="Capture_PreviewKeyDown"/>
             </Grid>
             <TextBlock x:Name="hotkeyMessage" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="#E5484D" FontSize="12" Visibility="Collapsed"/>
             </StackPanel>

@@ -144,7 +144,16 @@ namespace TextToSpeech
 
         private void SetupShell()
         {
-            api = new LocalApiService(reading, BuildAppControl(), Dispatcher, () => settings.ToReadPolicy());
+            // Reads that arrive during quiet hours are kept here (and saved to disk unless that is switched off).
+            var inbox = new global::TextToSpeech.Api.Arbitration.QuietInbox(settings.AgentInboxOnDisk ? InboxStorage.Load() : null,
+                items => { if (settings.AgentInboxOnDisk) InboxStorage.Save(items); });
+            api = new LocalApiService(reading, BuildAppControl(), Dispatcher, () => settings.ToReadPolicy(), inbox);
+            api.Agents.InboxExpiry = () => settings.AgentInboxExpiryDays > 0 ? TimeSpan.FromDays(settings.AgentInboxExpiryDays) : null;
+            inboxView = new InboxView(inboxList, api.Agents, message => statusText.Text = message);
+            inbox.Changed += UpdateInboxUi;
+            inboxTimer.Interval = TimeSpan.FromSeconds(2);
+            inboxTimer.Tick += (_, _) => InboxTick();
+            inboxTimer.Start();
             api.Host.Event += e => { if (e.Type.StartsWith("handoff")) RefreshPopup(); };
 
             tray = new TrayIcon(new TrayActions(
@@ -155,11 +164,76 @@ namespace TextToSpeech
                 Stop: () => reading.Pause(),
                 SetShowPopup: on => { settings.ShowReadingPopup = on; settings.Save(); ApplyShellSettings(); },
                 SetStartWithWindows: on => { settings.StartWithWindows = on; settings.Save(); ApplyShellSettings(); },
+                OpenInbox: OpenInbox,
+                ToggleQuietSkip: ToggleQuietSkip,
                 Exit: App.ExitApp),
                 settings.ShowReadingPopup, settings.StartWithWindows);
 
             ApplyShellSettings();
             UpdateFullWindowShown();
+            UpdateInboxUi();
+        }
+
+        // ---- inbox: reads kept during quiet hours ----
+        readonly System.Windows.Threading.DispatcherTimer inboxTimer = new();
+        readonly global::TextToSpeech.Api.Arbitration.InboxNotifier inboxNotifier = new();
+        InboxView? inboxView;
+
+        /// <summary>Opens the full window with the inbox list showing (tray item and hotkey).</summary>
+        private void OpenInbox()
+        {
+            ShowFullWindow();
+            Dispatcher.BeginInvoke(new Action(() => { inboxView?.Render(); inboxPopup.IsOpen = true; }), System.Windows.Threading.DispatcherPriority.Background);
+        }
+
+        private void InboxButton_Click(object sender, RoutedEventArgs e)
+        {
+            inboxView?.Render();
+            inboxPopup.IsOpen = true;
+        }
+
+        private void ToggleQuietSkip()
+        {
+            if (api == null) return;
+            try
+            {
+                if (api.Agents.QuietSkipped) api.Agents.ResumeQuietHoursAsync().GetAwaiter().GetResult();
+                else api.Agents.SkipQuietHoursAsync().GetAwaiter().GetResult();
+            }
+            catch (ApiException ex)
+            {
+                tray?.ShowHint("Quiet hours", ex.Message);
+            }
+            UpdateInboxUi();
+        }
+
+        /// <summary>Refreshes the count on the button, the tray tooltip and menu, and the list when it is open.</summary>
+        private void UpdateInboxUi()
+        {
+            UpdateInboxCount();
+            if (inboxPopup.IsOpen) inboxView?.Render();   // only on a real change: redrawing under the mouse would lose clicks
+        }
+
+        private void UpdateInboxCount()
+        {
+            if (api == null) return;
+            int waiting = api.Agents.Inbox.Count;
+            inboxCountText.Text = waiting == 0 ? "" : waiting.ToString();
+            tray?.SetInbox(waiting, api.Agents.QuietSkipped);
+        }
+
+        /// <summary>Every two seconds: drop expired items (if expiry is on) and ping once when the user is back after quiet hours.</summary>
+        private void InboxTick()
+        {
+            if (api == null) return;
+            api.Agents.Inbox.ExpireOlderThan(settings.AgentInboxExpiryDays > 0 ? TimeSpan.FromDays(settings.AgentInboxExpiryDays) : null);
+            if (inboxNotifier.ShouldNotify(api.Agents.Inbox.Count, api.Agents.QuietHoursNow, UserIdle.Current()))
+            {
+                System.Media.SystemSounds.Asterisk.Play();
+                int n = api.Agents.Inbox.Count;
+                tray?.ShowHint(n == 1 ? "1 read waiting" : n + " reads waiting", "Open the inbox from the tray icon or with " + hotkeySettings.GetOpenInbox() + ".");
+            }
+            UpdateInboxCount();   // the skip-quiet state can end by itself, so the tray text is refreshed too
         }
 
         /// <summary>Applies the tray, popup, start-with-Windows and local API settings (also called when Settings changes).</summary>
@@ -715,6 +789,8 @@ namespace TextToSpeech
                 failed.Add(hotkeySettings.GetClearAll().ToString());
             if (!hotkeys.Register(hotkeySettings.GetReplyByVoice(), ReplyHotkey))
                 failed.Add(hotkeySettings.GetReplyByVoice().ToString());
+            if (!hotkeys.Register(hotkeySettings.GetOpenInbox(), OpenInbox))
+                failed.Add(hotkeySettings.GetOpenInbox().ToString());
             if (failed.Count > 0)
             {
                 Title = "Text to Speech (hotkey in use by another app: " + string.Join(", ", failed) + ")";

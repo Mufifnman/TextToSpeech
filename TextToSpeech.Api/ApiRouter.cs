@@ -115,6 +115,10 @@ namespace TextToSpeech.Api
                 case "policy":
                     return await RouteArbitrationAsync(method, parts, request);
 
+                case "inbox":
+                case "quiet":
+                    return await RouteInboxAsync(method, parts);
+
                 case "pauses" when parts.Length == 4 && parts[3] == "answered":
                     Expect(method, "POST");
                     return Ok(await host.AnsweredAsync(parts[2], BodyOrDefault(request, new AnsweredRequest(null)).SessionId));
@@ -159,6 +163,55 @@ namespace TextToSpeech.Api
                         return Ok(await host.ControlAsync(parts[1]));
                     }
                     break;
+            }
+            throw ApiException.NotFound("Unknown route.");
+        }
+
+        /// <summary>Reads kept during quiet hours (GET, DELETE one, clear, play) and "skip quiet hours for now".</summary>
+        private async Task<ApiResponse> RouteInboxAsync(string method, string[] parts)
+        {
+            if (host is not IInboxHost inbox)
+            {
+                throw ApiException.NotFound("The inbox is not available.");
+            }
+            if (parts[1] == "quiet")
+            {
+                if (parts.Length == 3 && parts[2] == "skip")
+                {
+                    Expect(method, "POST");
+                    return Ok(await inbox.SkipQuietHoursAsync());
+                }
+                if (parts.Length == 3 && parts[2] == "resume")
+                {
+                    Expect(method, "POST");
+                    return Ok(await inbox.ResumeQuietHoursAsync());
+                }
+                throw ApiException.NotFound("Unknown route.");
+            }
+            if (parts.Length == 2)
+            {
+                Expect(method, "GET");
+                return Ok(await inbox.GetInboxAsync());
+            }
+            if (parts.Length == 3 && parts[2] == "clear")
+            {
+                Expect(method, "POST");
+                return Ok(await inbox.ClearInboxAsync());
+            }
+            if (parts.Length == 3 && parts[2] == "play")
+            {
+                Expect(method, "POST");
+                return Ok(await inbox.PlayInboxAsync(null));
+            }
+            if (parts.Length == 3)
+            {
+                Expect(method, "DELETE");
+                return Ok(await inbox.RemoveInboxAsync(parts[2]));
+            }
+            if (parts.Length == 4 && parts[3] == "play")
+            {
+                Expect(method, "POST");
+                return Ok(await inbox.PlayInboxAsync(parts[2]));
             }
             throw ApiException.NotFound("Unknown route.");
         }
