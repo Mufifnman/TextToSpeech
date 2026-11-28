@@ -26,8 +26,30 @@ namespace TextToSpeech.Api
         Task<StatusDto> ReleaseAsync(string sessionId, ReleaseRequest request);
         Task<StatusDto> PatchAsync(string sessionId, PatchRequest request);
 
+        /// <summary>Text that will probably be read soon: the app prepares the audio. One hint per caller; a new one replaces it.</summary>
+        Task<PrewarmResponse> PrewarmAsync(PrewarmRequest request) =>
+            throw ApiException.NotFound("Prewarming is not supported here.", "unsupported");
+
+        Task<PrewarmResponse> CancelPrewarmAsync(CancelPrewarmRequest request) =>
+            throw ApiException.NotFound("Prewarming is not supported here.", "unsupported");
+
+        Task<PrewarmResponse> GetPrewarmAsync() =>
+            throw ApiException.NotFound("Prewarming is not supported here.", "unsupported");
+
         /// <summary>Marks a pause point answered; when reading is waiting at it, carries on.</summary>
         Task<StatusDto> AnsweredAsync(string pauseId, string? sessionId) =>
             throw ApiException.NotFound("Pause points are not supported here.", "unsupported");
+
+        /// <summary>The user's answer to the question reading is waiting at (or a named one); hands it to the caller and continues reading.</summary>
+        Task<ReplyDto> SubmitReplyAsync(ReplyRequest request) =>
+            throw ApiException.NotFound("Replies are not supported here.", "unsupported");
+
+        /// <summary>Replies nobody has taken yet, without removing them.</summary>
+        Task<RepliesResponse> GetRepliesAsync() =>
+            throw ApiException.NotFound("Replies are not supported here.", "unsupported");
+
+        /// <summary>Returns the matching replies and removes them (a caller gets each reply once).</summary>
+        Task<RepliesResponse> TakeRepliesAsync(TakeRepliesRequest request) =>
+            throw ApiException.NotFound("Replies are not supported here.", "unsupported");
     }
 }

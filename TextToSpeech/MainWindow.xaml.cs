@@ -61,6 +61,8 @@ namespace TextToSpeech
             document.ContentChanged += (_, _) => UpdatePlayAllButton();
             reading.PlayAll = settings.PlayAllByDefault;
             __ReadListDisplay__.TextSize = Math.Clamp(settings.MainTextSize, 10, 40);
+            __ReadListDisplay__.ShowRaw = settings.ShowRawText;
+            __ReadListDisplay__.LineClicked += (first, last) => reading.PlayRange(first, last);
             __ReadListDisplay__.ZoomRequested += step => SetMainTextSize(settings.MainTextSize + step);
             reading.SentenceStarting += OnSentenceStarting;
             autoClearTimer.Tick += AutoClearTick;
@@ -277,8 +279,18 @@ namespace TextToSpeech
                 }
                 p.SetPlaying(playing);
                 p.SetPlayAll(HasPausePoints(), reading.PlayAll);
+                p.SetRaw(HasFormatting(), rawView);
                 p.SetPreview(previewingPopup);
+                p.SetAutoSend(settings.AutoSendReply);
                 p.ShowPopup();
+                if (p.IsReplyOpen)
+                {
+                    // The question moved on, or was answered another way (Play, Clear): follow it, or close the box.
+                    // Between two pause points reading is speaking and nothing waits: keep the box (and what was dictated) then.
+                    var waiting = api?.Host.Snapshot().ReplyWaiting;
+                    if (waiting != null) p.SetReplyPrompt(ReplyPrompt(waiting));
+                    else if (!playing) EndReply(p);
+                }
             }
             else
             {
@@ -290,6 +302,109 @@ namespace TextToSpeech
                 popupTimer.Interval = wait + TimeSpan.FromMilliseconds(50);
                 popupTimer.Start();
             }
+        }
+
+        // ---- voice replies: the reply box in the popup, and Handy's recording ----
+        private bool handyRecording;
+
+        private static string ReplyPrompt(ReplyWaitingDto waiting) =>
+            string.IsNullOrWhiteSpace(waiting.Label) ? "Reply to " + waiting.Source : "Reply to " + waiting.Source + ": " + waiting.Label;
+
+        /// <summary>
+        /// The reply hotkey. First press: opens the reply box for the question a program is waiting on and starts Handy.
+        /// Second press: stops Handy, which pastes what it heard into the box. Nothing is typed into any other window.
+        /// </summary>
+        private void ReplyHotkey()
+        {
+            if (popup is { IsReplyOpen: true })
+            {
+                if (ToggleHandy()) handyRecording = !handyRecording;
+                return;
+            }
+            var waiting = api?.Host.Snapshot().ReplyWaiting;
+            if (waiting == null)
+            {
+                statusText.Text = api == null || !api.IsRunning
+                    ? "Voice reply: the local API is off (Settings, Tray and background)."
+                    : "Nothing is waiting for a reply.";
+                return;
+            }
+            popupPolicy.KeepForReply = true;
+            var p = popup ??= CreatePopup();
+            p.ShowPopup();
+            p.OpenReply(ReplyPrompt(waiting));
+            handyRecording = ToggleHandy();
+            if (!handyRecording)
+            {
+                p.SetReplyPrompt(ReplyPrompt(waiting) + "  (start Handy yourself, or type)");
+            }
+        }
+
+        /// <summary>Sends the typed or dictated text to the caller that asked, and closes the box.</summary>
+        private void SendReply(string text)
+        {
+            try
+            {
+                api!.Host.SubmitReplyAsync(new ReplyRequest(text, null, null)).GetAwaiter().GetResult();
+            }
+            catch (ApiException ex)
+            {
+                popup?.SetReplyPrompt("Not sent: " + ex.Message);
+                statusText.Text = "Voice reply not sent: " + ex.Message;
+                if (ex.Code == "no_reply_expected" && popup != null) EndReply(popup);
+                return;
+            }
+            if (popup != null) EndReply(popup);
+        }
+
+        private void EndReply(ReadingPopupWindow p)
+        {
+            if (handyRecording)
+            {
+                RunHandy("--cancel");   // still recording: throw the recording away, so nothing is pasted into another window
+                handyRecording = false;
+            }
+            p.CloseReply();
+            popupPolicy.KeepForReply = false;
+            RefreshPopup();
+        }
+
+        /// <summary>Starts or stops Handy's recording with its own command line. False when Handy could not be found or started.</summary>
+        private bool ToggleHandy() => RunHandy("--toggle-transcription");
+
+        private bool RunHandy(string argument)
+        {
+            string? exe = FindHandy();
+            if (exe == null)
+            {
+                statusText.Text = "Handy.exe not found: press Handy's own key, or set HandyPath in the app settings file.";
+                return false;
+            }
+            try
+            {
+                using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, argument)
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                });
+                return true;
+            }
+            catch (Exception ex)
+            {
+                statusText.Text = "Could not start Handy: " + ex.Message;
+                return false;
+            }
+        }
+
+        private string? FindHandy()
+        {
+            var candidates = new List<string>();
+            if (!string.IsNullOrWhiteSpace(settings.HandyPath)) candidates.Add(settings.HandyPath);
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            candidates.Add(System.IO.Path.Combine(local, "Handy", "handy.exe"));
+            candidates.Add(System.IO.Path.Combine(local, "Programs", "Handy", "handy.exe"));
+            candidates.Add(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Handy", "handy.exe"));
+            return candidates.FirstOrDefault(System.IO.File.Exists);
         }
 
         private readonly System.Windows.Threading.DispatcherTimer resizeHoldTimer = new() { Interval = TimeSpan.FromSeconds(3) };
@@ -317,7 +432,12 @@ namespace TextToSpeech
                 OpenFullWindow: ShowFullWindow,
                 Dismiss: () => { popupPolicy.Dismiss(); RefreshPopup(); },
                 TakeBack: () => { api?.Host.ReleaseAllHandoffs(); RefreshPopup(); },
-                TogglePlayAll: TogglePlayAll));
+                TogglePlayAll: TogglePlayAll,
+                PlayLine: (first, last) => reading.PlayRange(first, last),
+                ToggleRaw: ToggleRawView,
+                SendReply: SendReply,
+                CancelReply: () => { if (popup != null) EndReply(popup); }));
+            p.SetAutoSend(settings.AutoSendReply);
             p.SetPanelOpacity(Math.Clamp(settings.PopupOpacity, 0.3, 1.0));
             p.SetTextSize(settings.PopupTextSize);
             p.SetMaxSize(settings.PopupMaxWidth, settings.PopupMaxHeight);
@@ -543,6 +663,8 @@ namespace TextToSpeech
                 failed.Add(hotkeySettings.GetPlayPause().ToString());
             if (!hotkeys.Register(hotkeySettings.GetClearAll(), () => ClearList()))
                 failed.Add(hotkeySettings.GetClearAll().ToString());
+            if (!hotkeys.Register(hotkeySettings.GetReplyByVoice(), ReplyHotkey))
+                failed.Add(hotkeySettings.GetReplyByVoice().ToString());
             if (failed.Count > 0)
             {
                 Title = "Text to Speech (hotkey in use by another app: " + string.Join(", ", failed) + ")";
@@ -786,6 +908,19 @@ namespace TextToSpeech
 
         private void ClearList(object? sender = null, RoutedEventArgs? e = null) => reading.Clear();
 
+        private bool rawView => settings.ShowRawText;
+
+        private bool HasFormatting() => document.Sentences.Any(s => s.Format != null);
+
+        /// <summary>The popup's raw text button: flips between the laid-out view and the original text with its symbols.</summary>
+        private void ToggleRawView()
+        {
+            settings.ShowRawText = !settings.ShowRawText;   // remembered between runs
+            settings.Save();
+            __ReadListDisplay__.ShowRaw = settings.ShowRawText;
+            RefreshPopup();
+        }
+
         private bool HasPausePoints() => document.Pauses(null, pendingOnly: false).Count > 0;
 
         /// <summary>The Play all button: read through the marked questions without stopping (and carry on if waiting at one).</summary>
@@ -815,6 +950,7 @@ namespace TextToSpeech
                 ? "Play all is on: reading does not stop at questions. Click to stop at each question again."
                 : "Stops after each question. Click to read straight through without stopping.";
             popup?.SetPlayAll(has, reading.PlayAll);
+            popup?.SetRaw(HasFormatting(), rawView);
         }
 
         private void SetMainTextSize(double size)
@@ -965,7 +1101,9 @@ namespace TextToSpeech
         private void ApplyWindowSettings()
         {
             reading.GapMs = settings.SentenceGapMs;
+            catalog.Neural.ChunkLongSentences = settings.ChunkLongSentences;
             __ReadListDisplay__.TextSize = Math.Clamp(settings.MainTextSize, 10, 40);
+            __ReadListDisplay__.ShowRaw = settings.ShowRawText;
             Opacity = Math.Clamp(settings.WindowOpacity, 0.3, 1.0);
             double popup = Math.Clamp(settings.PopupOpacity, 0.3, 1.0);
             if (speedPopup.Child is UIElement speedPanel) speedPanel.Opacity = popup;

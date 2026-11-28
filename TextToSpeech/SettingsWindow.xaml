@@ -88,6 +88,10 @@
                     SmallChange="50" LargeChange="200" VerticalAlignment="Center"/>
         </DockPanel>
 
+        <CheckBox x:Name="chunkBox" Content="Split long sentences at commas (neural voices)" Margin="0,0,0,14"
+                  AutomationProperties.Name="Split long sentences at commas"
+                  ToolTip="Long sentences are generated in pieces, so speech starts sooner and there is no gap before a long sentence. Turn off if the joins at commas sound wrong."/>
+
         <CheckBox x:Name="autoClearBox" Content="Auto clear" Margin="0,0,0,6"
                   ToolTip="Clears the text a few seconds after reading finishes, like the Clear button. A new read or new text in the meantime cancels it. Off: use the Clear button."/>
         <DockPanel Margin="22,0,0,14">
@@ -98,8 +102,12 @@
 
         <CheckBox x:Name="markdownBox" Content="Show markdown laid out (lists, headings, code) and never read the markup" Margin="0,0,0,6"
                   ToolTip="Applies to text from the API and plugin, and to pasted text that has headings, lists or code blocks."/>
+        <CheckBox x:Name="rawBox" Content="Show the original text with its symbols instead (raw view)" Margin="22,0,0,6"
+                  ToolTip="The popup's &lt;/&gt; button flips between the laid-out and the original text and remembers the choice here."/>
         <CheckBox x:Name="playAllBox" Content="Read through questions without stopping (play all by default)" Margin="0,0,0,10"
                   ToolTip="Off: reading stops after each question that a program marked, until you press play. The Play all button in the window and popup switches it for the current text."/>
+        <CheckBox x:Name="autoSendReplyBox" Content="Send voice replies automatically (2 seconds after the words stop arriving)" Margin="0,0,0,10"
+                  ToolTip="Voice reply (Ctrl+Alt+V by default) opens a reply box and starts Handy. Off: press Enter or Send to hand the reply to the program that asked."/>
         <TextBlock Text="Text size in the window" FontWeight="SemiBold"/>
         <DockPanel Margin="0,6,0,14">
             <TextBlock x:Name="mainTextSizeText" DockPanel.Dock="Right" Width="44" TextAlignment="Right" VerticalAlignment="Center"/>

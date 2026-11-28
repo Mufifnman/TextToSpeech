@@ -113,25 +113,24 @@ namespace TextToSpeech.Core.Tests
         }
 
         [Fact]
-        public void QuestionList_AddsANumberedList_WithOnePausePerQuestion()
-        {
-            var (text, pauses) = QuestionList.Append("Done with the parser.", new[] { "Which branch?", "  ", "Add tests?" });
-            Assert.Equal("Done with the parser.\n\n1. Which branch?\n2. Add tests?\n", text);
-            Assert.Equal(new[] { "q1", "q2" }, pauses.Select(p => p.Id));
-            Assert.Equal("1. Which branch?", text.Substring(pauses[0].At, "1. Which branch?".Length));
-
-            var doc = new ReadingDocument();
-            doc.AppendMarkdown(text, pauses: pauses);
-            Assert.Equal(new[] { "Which branch?", "Add tests?" }, doc.Pauses().Select(p => p.Sentence.Text));
-        }
-
-        [Fact]
         public void PlainMode_DoesNotInterpretMarkup()
         {
             var doc = new ReadingDocument();
             doc.AppendMarkdown("# Not a heading. - not a list", markdown: false);
             Assert.StartsWith("# Not a heading.", doc.Sentences[0].Text);
             Assert.Null(doc.Sentences[0].Format);
+        }
+
+        [Fact]
+        public void PlainParagraphs_StayFlowingText_ButRichTextIsLaidOut()
+        {
+            var plain = new ReadingDocument();
+            plain.AppendMarkdown("First one. Second one.\n\nNext paragraph.", markdown: true);
+            Assert.All(plain.Sentences, s => Assert.Null(s.Format));   // nothing to lay out: drawn as a flowing paragraph
+
+            var rich = new ReadingDocument();
+            rich.AppendMarkdown("Intro.\n\n- one\n- two", markdown: true);
+            Assert.All(rich.Sentences, s => Assert.NotNull(s.Format));
         }
     }
 }

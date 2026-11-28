@@ -18,6 +18,9 @@ namespace TextToSpeech
         /// <summary>Silence after each sentence, in milliseconds (0 to 2000). Applies to every voice.</summary>
         public int SentenceGapMs { get; set; } = SentencePacing.DefaultGapMs;
 
+        /// <summary>Neural voices: cut long sentences at commas into pieces made one after another, so speech starts sooner and has no gap before long sentences. Off: each sentence is made in one go. (Settings, next to the pause between sentences.)</summary>
+        public bool ChunkLongSentences { get; set; } = true;
+
         /// <summary>Opacity of the pop-up panels (speed and volume sliders now; the reading pop-up when it exists), 0.3 to 1.0.</summary>
         public double PopupOpacity { get; set; } = 1.0;
 
@@ -60,8 +63,17 @@ namespace TextToSpeech
         /// <summary>Show markdown (lists, headings, code) laid out, with the markup neither shown nor spoken.</summary>
         public bool FormatMarkdown { get; set; } = true;
 
+        /// <summary>Show the original text with its markup symbols instead of the laid-out view. The popup's </> button flips it and remembers the choice.</summary>
+        public bool ShowRawText { get; set; } = false;
+
         /// <summary>Read through question pauses without stopping, from the start. Off: reading stops after each marked question until you continue.</summary>
         public bool PlayAllByDefault { get; set; } = false;
+
+        /// <summary>Send a voice reply 2 seconds after the text stops changing. Off: press Enter or Send.</summary>
+        public bool AutoSendReply { get; set; } = false;
+
+        /// <summary>Full path of Handy.exe, used to start and stop its recording for voice replies. Empty: look in the usual places.</summary>
+        public string HandyPath { get; set; } = "";
 
         /// <summary>Font size of the reading text in the main window, 10 to 40.</summary>
         public double MainTextSize { get; set; } = 14;

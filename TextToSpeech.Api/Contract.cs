@@ -37,11 +37,12 @@ namespace TextToSpeech.Api
     /// <param name="Voice">Reserved: rejected for now (use PUT /v1/voice). Same for Rate and Volume.</param>
     /// <param name="Agent">Who is asking. Set, the request goes through arbitration (policy and turn taking); left out, it is spoken straight away as before.</param>
     /// <param name="Pauses">Places where reading stops and waits. The caller decides; the app never guesses what is a question.</param>
-    /// <param name="Questions">Shorthand: the questions are added to the end of the text as a numbered list, each followed by a pause.</param>
     /// <param name="PlayAll">Read through the pauses of this text without stopping. Default: the app's "play all by default" setting.</param>
+    /// <param name="ExpectsReply">The caller wants the user's answer to each question or pause point handed back (see <c>POST /v1/replies/take</c>). Needs pauses (the label can say what is asked).</param>
     public sealed record SpeakRequest(string? Text, string? Source, string? Mode, bool? ApplyFilters, bool? Popup,
         string? Voice, int? Rate, int? Volume, TextToSpeech.Api.Arbitration.AgentRef? Agent = null,
-        IReadOnlyList<PauseRequest>? Pauses = null, IReadOnlyList<string>? Questions = null, bool? PlayAll = null);
+        IReadOnlyList<PauseRequest>? Pauses = null, bool? PlayAll = null,
+        bool? ExpectsReply = null);
 
     /// <param name="Id">Name used to mark it answered later. Default: m1, m2...</param>
     /// <param name="Label">The question, so status can say what reading is waiting on. Optional.</param>
@@ -50,6 +51,16 @@ namespace TextToSpeech.Api
 
     /// <param name="SessionId">Limits it to one session when two have a pause with the same id.</param>
     public sealed record AnsweredRequest(string? SessionId);
+
+    /// <param name="Text">What the user said or typed.</param>
+    /// <param name="SessionId">With <paramref name="PauseId"/>: answer a question that reading has not reached yet. Default: the question reading is waiting at.</param>
+    /// <param name="PauseId">The pause point (question) being answered, such as q1.</param>
+    public sealed record ReplyRequest(string? Text, string? SessionId, string? PauseId);
+
+    /// <param name="Source">Only replies to text with this source (the agent label). Default: any.</param>
+    /// <param name="SessionId">Only replies to this session. Default: any.</param>
+    /// <param name="WaitSeconds">Wait up to this long (0 to 120) for a reply when none is there yet. Default 0.</param>
+    public sealed record TakeRepliesRequest(string? Source, string? SessionId, int? WaitSeconds);
 
     public sealed record JumpRequest(string? SessionId, int Sentence, int Word);
     public sealed record VoiceRequest(string? Id);
@@ -67,6 +78,13 @@ namespace TextToSpeech.Api
 
     /// <summary>Replace everything from <paramref name="FromOffset"/> on without stopping speech.</summary>
     public sealed record PatchRequest(int? IfRevision, int? FromOffset, string? Text);
+
+    /// <param name="Text">Text that will probably be read soon (what you would send to speak). The app starts making the audio now.</param>
+    /// <param name="Agent">Who is asking (only its id is used). One hint per id: a new hint replaces the old one. Left out, the id is "default".</param>
+    /// <param name="ApplyFilters">Run the app's text filters first, as speak does when asked.</param>
+    public sealed record PrewarmRequest(string? Text, TextToSpeech.Api.Arbitration.AgentRef? Agent = null, bool? ApplyFilters = null);
+
+    public sealed record CancelPrewarmRequest(TextToSpeech.Api.Arbitration.AgentRef? Agent = null);
 
     // ---- Responses ------------------------------------------------------------------------
 
@@ -86,7 +104,17 @@ namespace TextToSpeech.Api
     /// <param name="Pauses">Every pause point in the reading list, in reading order.</param>
     public sealed record StatusDto(string State, VoiceDto? Voice, int Rate, int Volume, SessionSummary? ActiveSession,
         IReadOnlyList<QueuedSession> Queued, WindowDto Window, int ApiVersion,
-        PausedAtDto? PausedAt = null, IReadOnlyList<PauseDto>? Pauses = null, bool PlayAll = false);
+        PausedAtDto? PausedAt = null, IReadOnlyList<PauseDto>? Pauses = null, bool PlayAll = false,
+        ReplyWaitingDto? ReplyWaiting = null);
+
+    /// <summary>A caller that asked for the answer (<c>expectsReply</c>) is waiting at this pause point.</summary>
+    public sealed record ReplyWaitingDto(string SessionId, string Source, string PauseId, string? Label, int Number, int Of);
+
+    /// <param name="Seq">Increases with every reply, starting at 1.</param>
+    /// <param name="Label">The label of the pause point that was answered (what was asked), if the caller gave one.</param>
+    public sealed record ReplyDto(long Seq, string SessionId, string Source, string PauseId, string? Label, string Text, DateTimeOffset At);
+
+    public sealed record RepliesResponse(IReadOnlyList<ReplyDto> Replies);
 
     /// <param name="Number">Position among the session's pause points, starting at 1.</param>
     public sealed record PausedAtDto(string SessionId, string PauseId, string? Label, int Number, int Of);
@@ -97,6 +125,15 @@ namespace TextToSpeech.Api
     /// <param name="Decision">Only with an agent: speaking, waiting, skipped or denied. Waiting text has no session yet (SessionId is empty).</param>
     public sealed record SpeakResponse(string SessionId, int Revision, string State, int QueuePosition, bool Skipped,
         string? Decision = null, string? Reason = null, string? HeldBy = null);
+
+    /// <param name="State">active (waiting to be read) or used (the real read arrived; kept only until it times out so leftovers are cleared).</param>
+    public sealed record PrewarmHintDto(string Key, string State, int Sentences, int SecondsLeft);
+
+    /// <summary>Hints: how each ended. Audio: how the sentences that were really read found their audio (ready, partly made, not made).</summary>
+    public sealed record PrewarmStatsDto(int Sent, int Confirmed, int Replaced, int Cancelled, int TimedOut,
+        int AudioReady, int AudioPartlyReady, int AudioFresh, int GuessesUsed, int GuessesWasted);
+
+    public sealed record PrewarmResponse(IReadOnlyList<PrewarmHintDto> Hints, PrewarmStatsDto Stats);
 
     public sealed record MuteRequest(int? Minutes);
 
