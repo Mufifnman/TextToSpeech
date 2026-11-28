@@ -52,7 +52,10 @@ Every failure is `{ "error": { "code": "...", "message": "..." } }` with the HTT
 | `pauses_with_filters` | 400 | `pauses` cannot be combined with `applyFilters`. |
 | `too_many_pauses` | 400 | More than 50 pauses. |
 | `bad_pause` | 400 | A pause has a bad id, label or offset. |
-| `bad_questions` | 400 | More than 50 questions, or one is too long. |
+| `reply_needs_pause` | 400 | `expectsReply` was set but the text has no pauses (voice replies answer a pause). |
+| `reply_filter_required` | 400 | Taking replies needs `source` or `sessionId`, since taking removes them. |
+| `ambiguous_pause` | 409 | Several sessions have an unanswered pause with that id; give `sessionId`. |
+| `no_reply_expected` | 409 | No caller is waiting for a reply right now. |
 | `not_paused_at_pause` | 409 | Reading is not waiting at a pause point. |
 | `no_such_pause` | 404 | No unanswered pause with that id. |
 | `no_such_voice` | 404 | Unknown voice id. |
