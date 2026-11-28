@@ -1,5 +1,6 @@
 using System.IO;
 using SherpaOnnx;
+using TextToSpeech.Core.Diagnostics;
 
 namespace TextToSpeech.Speech
 {
@@ -64,11 +65,10 @@ namespace TextToSpeech.Speech
         /// </summary>
         public bool ChunkLongSentences { get; set; } = true;
 
-        private long lastPlaybackEndTicks;   // Environment.TickCount64 when audio last stopped; 0 = never
+        private readonly PlaybackFreshness freshness = new();
 
-        /// <summary>True when nothing has played for a few seconds: a new reading, a jump, or a resume after a pause.</summary>
-        private bool IsStartingFresh() =>
-            lastPlaybackEndTicks == 0 || Environment.TickCount64 - Volatile.Read(ref lastPlaybackEndTicks) > 3000;
+        /// <summary>True when nothing has played for a few seconds, or the last sentence was cut off: a new reading, a jump (word click, Skip, Back), or a resume after a pause.</summary>
+        private bool IsStartingFresh() => freshness.IsFresh(Environment.TickCount64);
 
         private IReadOnlyList<TextChunk> Plan(string text, bool eager) =>
             ChunkLongSentences
@@ -97,6 +97,7 @@ namespace TextToSpeech.Speech
                 throw new ArgumentException("Not a neural voice.", nameof(voice));
 
             float speed = RateToSpeed(rate);
+            bool startedFresh = IsStartingFresh();
             var plan = ChoosePlan(dir, sid, speed, text);
             var chunkTexts = plan.Select(c => text.Substring(c.Start, c.Length)).ToArray();
             var keys = chunkTexts.Select(t => CacheKey(dir, sid, speed, t)).ToArray();
@@ -119,6 +120,9 @@ namespace TextToSpeech.Speech
                     if (i == 0)
                     {
                         System.Diagnostics.Debug.WriteLine($"[prewarm] first audio after {waited.ElapsedMilliseconds} ms ({keys.Length} piece(s)); {lookAhead.Stats}");
+                        // Numbers only, never text: a slow start (for example a click on a word nothing was prepared for) can be measured from the log.
+                        if (waited.ElapsedMilliseconds > 1500)
+                            AppLog.Info($"Slow first audio: {waited.ElapsedMilliseconds} ms, {keys.Length} piece(s), fresh start: {startedFresh}");
                     }
                     sampleRate = rateOfClip;
                     lookAhead.Take(keys[i]);   // used up; frees room for the next sentence
@@ -155,7 +159,7 @@ namespace TextToSpeech.Speech
             {
                 // Pieces not used (cancelled or failed) are dropped, so stale work never blocks the next sentence.
                 foreach (var key in keys) lookAhead.Take(key);
-                Volatile.Write(ref lastPlaybackEndTicks, Environment.TickCount64);
+                freshness.Ended(cutOff: cancellationToken.IsCancellationRequested, Environment.TickCount64);
             }
         }
 
