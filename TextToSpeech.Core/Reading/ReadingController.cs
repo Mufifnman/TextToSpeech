@@ -54,7 +54,23 @@ namespace TextToSpeech.Core.Reading
             this.clearPreparedAudio = clearPreparedAudio ?? (() => { });
             this.post = post ?? (action => action());
             this.delay = delay ?? Task.Delay;
+            document.ContentChanged += (_, _) =>
+            {
+                if (document.Count > lastCount)
+                {
+                    ClearHeld = false;   // new text arrived: the hold was for the text that was there
+                }
+                lastCount = document.Count;
+            };
         }
+
+        private int lastCount;
+
+        /// <summary>
+        /// The person clicked a word or a line to read from there. While this is true the text must not be cleared
+        /// automatically after reading ends (they are still working with it). New text, or Clear, ends the hold.
+        /// </summary>
+        public bool ClearHeld { get; private set; }
 
         /// <summary>How many following sentences the engine is told about (it decides how many it prepares, by seconds of audio).</summary>
         public const int UpcomingSentences = 6;
@@ -209,6 +225,7 @@ namespace TextToSpeech.Core.Reading
         /// <summary>Reads from a word the user picked, even when paused or stopped.</summary>
         public void JumpTo(int sentence, int word)
         {
+            ClearHeld = true;
             ClearPausedAt(markAnswered: false);
             stopAfter = null;
             resumeAfterLine = null;
@@ -227,6 +244,7 @@ namespace TextToSpeech.Core.Reading
             {
                 return;   // the text changed since the click: nothing to play
             }
+            ClearHeld = true;
             if (PausedAt != null)
             {
                 // Waiting at a question: remember it, and come back to it when the line is done.
@@ -247,6 +265,7 @@ namespace TextToSpeech.Core.Reading
             CancelSpeech();
             clearPreparedAudio();
             document.Clear();
+            ClearHeld = false;
             paused = false;
             PausedAt = null;
             StateChanged?.Invoke();

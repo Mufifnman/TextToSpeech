@@ -181,6 +181,24 @@ namespace TextToSpeech.Core.Tests
         }
 
         [Fact]
+        public void ClickingAWord_HoldsTheAutoClear_UntilNewTextOrClear()
+        {
+            var rig = new Rig("One. Two. Three.");
+            Assert.False(rig.Controller.ClearHeld);
+
+            rig.Controller.JumpTo(1, 0);
+            Assert.True(rig.Controller.ClearHeld);
+
+            rig.Document.AppendMarkdown("More text.");
+            Assert.False(rig.Controller.ClearHeld);
+
+            rig.Controller.PlayRange(0, 0);
+            Assert.True(rig.Controller.ClearHeld);
+            rig.Controller.Clear();
+            Assert.False(rig.Controller.ClearHeld);
+        }
+
+        [Fact]
         public void PlayRange_WithAnIndexPastTheEnd_DoesNothing()
         {
             var rig = new Rig("Only.");
