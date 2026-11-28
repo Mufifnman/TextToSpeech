@@ -67,7 +67,18 @@ namespace TextToSpeech.Hotkeys
                     return loaded;
                 }
             }
-            catch { /* corrupt file: fall back to defaults */ }
+            catch (JsonException ex)
+            {
+                // A corrupt file must not be silently overwritten by the next Save: keep a copy (unique name) and say so.
+                global::TextToSpeech.Core.Diagnostics.AppLog.Warn("hotkeys.json is not valid JSON; using defaults and keeping a copy", ex);
+                try { File.Copy(FilePath, FilePath + "." + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".bad", overwrite: false); }
+                catch (Exception copyEx) { global::TextToSpeech.Core.Diagnostics.AppLog.Warn("Could not keep a copy of the corrupt hotkeys.json: " + copyEx.GetType().Name); }
+            }
+            catch (Exception ex)
+            {
+                // Unreadable right now (for example another program has it open): defaults for this run, the file itself is left alone.
+                global::TextToSpeech.Core.Diagnostics.AppLog.Warn("Could not read hotkeys.json; using defaults", ex);
+            }
             return new();
         }
 
@@ -94,7 +105,7 @@ namespace TextToSpeech.Hotkeys
             {
                 global::TextToSpeech.Core.IO.AtomicFile.WriteAllText(FilePath, JsonSerializer.Serialize(this, WriteOptions));
             }
-            catch { /* best effort */ }
+            catch (Exception ex) { global::TextToSpeech.Core.Diagnostics.AppLog.Warn("Could not save hotkeys: " + ex.GetType().Name, ex); }
         }
     }
 }

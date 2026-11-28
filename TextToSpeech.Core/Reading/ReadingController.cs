@@ -1,3 +1,4 @@
+using TextToSpeech.Core.Diagnostics;
 using TextToSpeech.Speech;
 
 namespace TextToSpeech.Core.Reading
@@ -345,6 +346,7 @@ namespace TextToSpeech.Core.Reading
                 catch (Exception ex) when (voice != null && voice.IsNeural && fallbackVoice() != null)
                 {
                     VoiceInfo fallback = fallbackVoice()!;
+                    AppLog.Warn("Neural voice failed; using the fallback voice: " + ex.GetType().Name);   // type only: messages can echo text
                     Notice?.Invoke("Neural voice failed (" + ex.Message + "); using " + fallback.DisplayName);
                     Voice = fallback;
                     VoiceFellBack?.Invoke(fallback);
@@ -359,6 +361,7 @@ namespace TextToSpeech.Core.Reading
             {
                 if (myGeneration == generation)
                 {
+                    AppLog.Warn("Speech failed: " + ex.GetType().Name);
                     Notice?.Invoke("Speech failed: " + ex.Message);
                     CancelSpeech();
                     paused = true;

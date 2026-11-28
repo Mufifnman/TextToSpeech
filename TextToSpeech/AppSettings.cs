@@ -174,7 +174,7 @@ namespace TextToSpeech
                 var target = store != null && store.FilePath == path ? store : new JsonFileStore<AppSettings>(path);
                 target.Save(this);
             }
-            catch (Exception) { /* settings are a convenience; never crash over them */ }
+            catch (Exception ex) { global::TextToSpeech.Core.Diagnostics.AppLog.Warn("Could not save settings: " + ex.GetType().Name, ex); /* never crash over them */ }
         }
     }
 }

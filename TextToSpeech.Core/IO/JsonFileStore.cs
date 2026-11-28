@@ -69,6 +69,7 @@ public sealed class JsonFileStore<T> where T : class, new()
         {
             loadedVersion = 0;
             LastProblem = "Could not parse " + path + " (" + ex.Message + "); a copy was kept as .bad.";
+            global::TextToSpeech.Core.Diagnostics.AppLog.Warn(LastProblem);
             try { File.Copy(path, path + ".bad", overwrite: true); }
             catch (Exception copyEx) when (copyEx is IOException or UnauthorizedAccessException)
             {
