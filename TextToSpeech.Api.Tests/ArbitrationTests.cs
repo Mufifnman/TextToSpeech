@@ -51,6 +51,8 @@ namespace TextToSpeech.Api.Tests
         }
 
         [Fact]
+        [Trait("Tier", "Goal")]
+        [Trait("Goal", "PRJ-5")]
         public void The_quiet_hours_reason_shows_12_hour_times_never_24_hour()
         {
             var p = new ReadPolicy { QuietFrom = "22:00", QuietTo = "07:30" };
