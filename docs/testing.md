@@ -29,7 +29,7 @@ The cloud build environment has no .NET SDK, so only Windows CI (GitHub Actions,
 - CI fails the build if the removed identifiers `QuestionList` or `DetectQuestion` come back.
 
 ## Try locally (things no test reaches)
-Items name the goal ids they cover (`PRJ-n` project goals, `QI-n` quiet-hours inbox); `scripts/check-goals.mjs` requires every `[manual]` goal to appear here. Add a "last checked" date when you run one.
+Items name the goal ids they cover (`PRJ-n` project goals, `QI-n` quiet-hours inbox, `QP-n` question pauses, `VR-n` voice replies); `scripts/check-goals.mjs` requires every `[manual]` goal to appear here. Add a "last checked" date when you run one.
 
 Goal checks by hand:
 - **QI-3** With quiet hours on, a hotkey read (Alt+R) and a button read still speak.
@@ -39,6 +39,8 @@ Goal checks by hand:
 - **PRJ-3** Click a word, start a read, switch voices: the window never freezes for more than about half a second.
 - **PRJ-7** Typing in another app during an API read is not interrupted (no focus steal).
 - **PRJ-9** Read something private, then look in the log folder: the text is not there.
+- **QP-8** Send a markdown list with a pause through the API: click a word in a list item and it reads from there with the word highlighted; no gap or late start between list items.
+- **VR-7** At a reply pause press Ctrl+Alt+Space, speak, press it again: the reply box sends once, Handy stops, and nothing is typed into any other window.
 
 Other checks:
 Focus, hotkeys, screen reader and audio are checked by hand. Keep this list current. Core items:
