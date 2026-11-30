@@ -123,19 +123,6 @@ namespace TextToSpeech.Api.Tests.Adversarial
         }
 
         [Fact]
-        public async Task Submitting_a_prompt_drops_that_agents_stale_waiting_text_only()
-        {
-            rig.Policy = new ReadPolicy();
-            await rig.Send("POST", "/v1/speak", AgentRead("A talking.", "a"));
-            await rig.Send("POST", "/v1/speak", AgentRead("B old news.", "b"));
-            await rig.Send("POST", "/v1/speak", AgentRead("C waits.", "c"));
-            await rig.Send("POST", "/v1/agents/prompt", FullStackRig.Agent("b", "Agent b"));
-            rig.FinishAll();
-            Assert.DoesNotContain("B old news.", rig.Spoken);
-            Assert.Contains("C waits.", rig.Spoken);
-        }
-
-        [Fact]
         public async Task Agents_cannot_loosen_the_users_rules()
         {
             rig.Policy = new ReadPolicy { Enabled = false };

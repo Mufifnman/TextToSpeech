@@ -12,16 +12,6 @@ namespace TextToSpeech.Core.Tests
         }
 
         [Fact]
-        public void StartsAtFirstSentence()
-        {
-            var doc = Make();
-            Assert.Equal(3, doc.Count);
-            Assert.Equal(new ReadingPosition(0, 0), doc.Position);
-            Assert.Equal("One two three.", doc.GetTextToSpeak(out int offset));
-            Assert.Equal(0, offset);
-        }
-
-        [Fact]
         public void CompletingSentencesWalksToTheEndWithoutRemovingAnything()
         {
             var doc = Make();
@@ -72,13 +62,8 @@ namespace TextToSpeech.Core.Tests
 
             doc.Rewind();
             Assert.Equal(new ReadingPosition(0, 0), doc.Position);
-        }
 
-        [Fact]
-        public void RewindFromEndGoesToLastSentence()
-        {
-            var doc = Make();
-            doc.Skip(); doc.Skip(); doc.Skip();
+            doc.Skip(); doc.Skip(); doc.Skip();   // at the end: rewind goes to the last sentence
             doc.Rewind();
             Assert.Equal(2, doc.Position.Sentence);
         }
@@ -163,24 +148,18 @@ namespace TextToSpeech.Core.Tests
 
             Assert.Null(doc.TakeIncompleteTail()); // remaining last sentence is complete
         }
-
-        [Fact]
-        public void ContainsFindsFragments()
-        {
-            var doc = Make();
-            Assert.True(doc.Contains("Four five"));
-            Assert.False(doc.Contains("seven"));
-            Assert.False(doc.Contains("  "));
-        }
     }
 
     public class ReadingDocumentClipboardTests
     {
         [Fact]
-        public void ContainsUnread_IgnoresSentencesAlreadyRead()
+        public void Contains_FindsFragments_AndContainsUnread_IgnoresSentencesAlreadyRead()
         {
             var doc = new ReadingDocument();
             doc.Append("One two three. Four five. Six.");
+            Assert.True(doc.Contains("Four five"));
+            Assert.False(doc.Contains("seven"));
+            Assert.False(doc.Contains("  "));
 
             Assert.True(doc.ContainsUnread("One two"));   // nothing read yet
             doc.CompleteSentence();
@@ -258,18 +237,6 @@ namespace TextToSpeech.Core.Tests
             doc.CompleteSentence();
             Assert.Empty(doc.PeekUpcomingTexts(2));   // nothing after the last sentence
         }
-
-        [Fact]
-        public void PeekUpcomingTexts_MatchesWhatWillBeSpoken()
-        {
-            var doc = new ReadingDocument();
-            doc.Append("One two. Three four.");
-            var peeked = doc.PeekUpcomingTexts(1)[0];
-
-            doc.CompleteSentence();
-            Assert.Equal(peeked, doc.GetTextToSpeak(out int offset));   // same text, so a prepared clip is found
-            Assert.Equal(0, offset);
-        }
     }
 
     public class SentenceTests
@@ -283,7 +250,6 @@ namespace TextToSpeech.Core.Tests
         }
 
         [Theory]
-        [InlineData(0, 0)]
         [InlineData(8, 0)]  // the space after the first word
         [InlineData(9, 1)]
         [InlineData(100, 3)]

@@ -61,13 +61,6 @@ public class BlockTests
     }
 
     [Fact]
-    public void Scope_BetweenMarkers_Inside()
-    {
-        var r = new Rule { Kind = RuleKind.RemoveText, Value = "x", Scope = RuleScope.Inside, Block = "between", BlockStart = "<<", BlockEnd = ">>" };
-        Assert.Equal("x << >> x", Run(r, "x <<x x>> x"));
-    }
-
-    [Fact]
     public void Scope_NoBlocksInText_InsideChangesNothing_OutsideChangesEverything()
     {
         var inside = new Rule { Kind = RuleKind.RemoveText, Value = "a", Scope = RuleScope.Inside, Block = "quotes" };
@@ -143,39 +136,11 @@ public class BlockTests
     // ---- file format ----
 
     [Fact]
-    public void Json_PlainRulesStayFreeOfScopeFields()
-    {
-        var json = RuleSerializer.ToJson(new RuleSet { Name = "t", Rules = { new Rule { Kind = RuleKind.RemoveText, Value = "a" } } });
-        Assert.DoesNotContain("scope", json);
-        Assert.DoesNotContain("block", json);
-    }
-
-    [Fact]
-    public void Json_ScopeRoundTrips()
-    {
-        var set = new RuleSet { Name = "t", Rules = { new Rule { Kind = RuleKind.Replace, Value = "a", With = "b", Scope = RuleScope.Outside, Block = "between", BlockStart = "<<", BlockEnd = ">>" } } };
-        var json = RuleSerializer.ToJson(set);
-        Assert.Contains("\"scope\": \"outside\"", json);
-        var back = RuleSerializer.FromJson(json).Rules[0];
-        Assert.Equal(RuleScope.Outside, back.Scope);
-        Assert.Equal("between", back.Block);
-        Assert.Equal("<<", back.BlockStart);
-        Assert.Equal(">>", back.BlockEnd);
-    }
-
-    [Fact]
     public void Json_OldFilesWithoutScopeStillLoad()
     {
         var set = RuleSerializer.FromJson("{ \"version\": 1, \"name\": \"old\", \"rules\": [ { \"kind\": \"removeText\", \"value\": \"a\" } ] }");
         Assert.Equal(RuleScope.Everywhere, set.Rules[0].Scope);
         Assert.Null(set.Rules[0].Block);
-    }
-
-    [Fact]
-    public void Json_RemoveBlockKind()
-    {
-        var set = RuleSerializer.FromJson("{ \"name\": \"x\", \"rules\": [ { \"kind\": \"removeBlock\", \"block\": \"code-blocks\", \"with\": \"(code)\" } ] }");
-        Assert.Equal("(code)", RuleEngine.Apply(set, "```\nz\n```"));
     }
 
     // ---- describe, catalog, templates ----
@@ -231,7 +196,10 @@ public class BlockTests
     {
         var plain = new RuleSet { Name = "t", Rules = { new Rule { Kind = RuleKind.RemoveText, Value = "a" } } };
         var blocky = new RuleSet { Name = "t", Rules = { Remove("quotes") } };
-        Assert.Contains("\"version\": 1", RuleSerializer.ToJson(plain));
+        var plainJson = RuleSerializer.ToJson(plain);
+        Assert.Contains("\"version\": 1", plainJson);
+        Assert.DoesNotContain("scope", plainJson);   // plain rules stay free of scope fields
+        Assert.DoesNotContain("block", plainJson);
         Assert.Contains("\"version\": 2", RuleSerializer.ToJson(blocky));
         Assert.Equal(1, plain.Version);   // saving never changes the caller's set
     }

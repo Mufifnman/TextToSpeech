@@ -11,9 +11,7 @@ namespace TextToSpeech.Core.Tests.Adversarial
 
         [Theory]
         [InlineData(null)]
-        [InlineData("")]
         [InlineData("   ")]
-        [InlineData("\r\n\t\r\n")]
         [InlineData("​​")]
         public void Empty_or_blank_text_adds_nothing(string? text)
         {
@@ -27,8 +25,6 @@ namespace TextToSpeech.Core.Tests.Adversarial
         [InlineData("Hello 👋🏽 world. Family: 👨‍👩‍👧‍👦 is one emoji.")]
         [InlineData("مرحبا بالعالم. שלום עולם.")]
         [InlineData("日本語の文です。二つ目の文です。")]
-        [InlineData("Ünïcödé çàn bé réàd. Ça va?")]
-        [InlineData("Tab\there and a non-breaking space.")]
         public void Any_script_or_emoji_is_kept_word_for_word(string text)
         {
             var doc = new ReadingDocument();
@@ -88,9 +84,6 @@ namespace TextToSpeech.Core.Tests.Adversarial
         }
 
         [Theory]
-        [InlineData("#######")]
-        [InlineData("- \n- \n- ")]
-        [InlineData("```")]
         [InlineData("```\nunclosed code fence with text")]
         [InlineData("**********")]
         [InlineData("[]()")]

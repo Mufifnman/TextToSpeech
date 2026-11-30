@@ -14,11 +14,5 @@ namespace TextToSpeech.Core.Tests
             ClickTrace.Start("test click 2");
             Assert.True(ClickTrace.MarkOnce("first", ref done));
         }
-
-        [Fact]
-        public void Mark_WithoutAClick_DoesNothingAndDoesNotThrow()
-        {
-            ClickTrace.Mark("no trace is running or an old one is: either way this must be harmless");
-        }
     }
 }

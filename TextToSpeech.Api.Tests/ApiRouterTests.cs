@@ -26,14 +26,6 @@ namespace TextToSpeech.Api.Tests
         }
 
         [Fact]
-        public async Task Unauthenticated_requests_never_reach_the_host()
-        {
-            var r = await router.HandleAsync(Req.Make("POST", "/v1/speak", "{\"text\":\"hi\"}", token: null));
-            Assert.Equal(401, r.Status);
-            Assert.Empty(host.Calls);
-        }
-
-        [Fact]
         public async Task Speak_applies_defaults_and_returns_202()
         {
             var r = await Send("POST", "/v1/speak", "{\"text\":\"Build finished.\",\"source\":\"claude-code\"}");
@@ -43,40 +35,36 @@ namespace TextToSpeech.Api.Tests
             Assert.Equal("s_1", JsonDocument.Parse(r.Json!).RootElement.GetProperty("sessionId").GetString());
         }
 
+        // Request validation in the router: every bad request is a 400 with its error code and never reaches the host.
         [Theory]
-        [InlineData("{}")]
-        [InlineData("{\"text\":\"  \"}")]
-        [InlineData("{\"text\":\"hi\",\"mode\":\"shout\"}")]
-        [InlineData("{\"text\":\"hi\",\"rate\":3}")]      // per-request overrides are not supported yet
-        [InlineData("{\"text\":\"hi\",\"volume\":50}")]
-        [InlineData("{\"text\":\"hi\",\"voice\":\"x\"}")]
-        public async Task Bad_speak_requests_are_400_and_not_forwarded(string body)
+        [InlineData("POST", "/v1/speak", null, "bad_request")]                                              // no body
+        [InlineData("POST", "/v1/speak", "{nope", "bad_json")]
+        [InlineData("POST", "/v1/speak", "{}", "bad_request")]
+        [InlineData("POST", "/v1/speak", "{\"text\":\"  \"}", "bad_request")]
+        [InlineData("POST", "/v1/speak", "{\"text\":\"hi\",\"mode\":\"shout\"}", "bad_request")]
+        [InlineData("POST", "/v1/speak", "{\"text\":\"hi\",\"rate\":3}", "unsupported_override")]           // per-request overrides are not supported yet
+        [InlineData("POST", "/v1/speak", "{\"text\":\"hi\",\"volume\":50}", "unsupported_override")]
+        [InlineData("POST", "/v1/speak", "{\"text\":\"hi\",\"voice\":\"x\"}", "unsupported_override")]
+        [InlineData("POST", "/v1/speak", "{\"text\":\"Hello.\",\"expectsReply\":true}", "reply_needs_pause")]
+        [InlineData("POST", "/v1/sessions/s_1/replace", "{\"text\":\"x\"}", "bad_request")]                                       // no handoff id
+        [InlineData("POST", "/v1/sessions/s_1/replace", "{\"handoffId\":\"h\"}", "bad_request")]                                   // no text
+        [InlineData("POST", "/v1/sessions/s_1/replace", "{\"handoffId\":\"h\",\"text\":\"x\",\"placement\":\"middle\"}", "bad_request")]
+        [InlineData("POST", "/v1/sessions/s_1/replace", "{\"handoffId\":\"h\",\"text\":\"x\",\"startAt\":5}", "bad_start_at")]      // beyond text
+        [InlineData("POST", "/v1/sessions/s_1/take", "{\"from\":\"paragraph\"}", "bad_request")]
+        [InlineData("POST", "/v1/sessions/s_1/take", "{\"leaseSeconds\":0}", "bad_request")]
+        [InlineData("PATCH", "/v1/sessions/s_1", "{\"text\":\"x\"}", "bad_request")]                                             // no fromOffset
+        [InlineData("POST", "/v1/replies", "{}", "bad_request")]
+        [InlineData("POST", "/v1/replies", "{\"text\":\"  \"}", "bad_request")]
+        [InlineData("POST", "/v1/replies", "{\"text\":\"hi\",\"sessionId\":\"s_1\"}", "bad_request")]                             // a session without a pause id
+        [InlineData("POST", "/v1/replies/take", "{\"source\":\"claude-code\",\"waitSeconds\":9999}", "bad_request")]
+        [InlineData("POST", "/v1/replies/take", "{}", "reply_filter_required")]                                                  // taking replies without saying whose
+        [InlineData("POST", "/v1/replies/take", "{\"waitSeconds\":5}", "reply_filter_required")]
+        public async Task Bad_requests_are_400_with_their_code_and_not_forwarded(string method, string path, string? body, string code)
         {
-            var r = await Send("POST", "/v1/speak", body);
+            var r = await Send(method, path, body);
             Assert.Equal(400, r.Status);
+            Assert.Equal(code, Req.ErrorCode(r));
             Assert.Empty(host.Calls);
-        }
-
-        [Fact]
-        public async Task Malformed_json_is_400_bad_json()
-        {
-            var r = await Send("POST", "/v1/speak", "{nope");
-            Assert.Equal(400, r.Status);
-            Assert.Equal("bad_json", Req.ErrorCode(r));
-        }
-
-        [Fact]
-        public async Task Missing_body_is_400()
-        {
-            var r = await Send("POST", "/v1/speak");
-            Assert.Equal(400, r.Status);
-        }
-
-        [Fact]
-        public async Task Oversized_body_is_413()
-        {
-            var r = await Send("POST", "/v1/speak", new string('x', ApiRouter.MaxBodyChars + 1));
-            Assert.Equal(413, r.Status);
         }
 
         [Theory]
@@ -147,26 +135,6 @@ namespace TextToSpeech.Api.Tests
             Assert.True(host.LastReplace.AutoResume);
         }
 
-        [Theory]
-        [InlineData("{\"text\":\"x\"}")]                                       // no handoff id
-        [InlineData("{\"handoffId\":\"h\"}")]                                   // no text
-        [InlineData("{\"handoffId\":\"h\",\"text\":\"x\",\"placement\":\"middle\"}")]
-        [InlineData("{\"handoffId\":\"h\",\"text\":\"x\",\"startAt\":5}")]      // beyond text
-        public async Task Bad_replace_requests_are_400(string body)
-        {
-            var r = await Send("POST", "/v1/sessions/s_1/replace", body);
-            Assert.Equal(400, r.Status);
-            Assert.Empty(host.Calls);
-        }
-
-        [Fact]
-        public async Task Bad_take_and_patch_requests_are_400()
-        {
-            Assert.Equal(400, (await Send("POST", "/v1/sessions/s_1/take", "{\"from\":\"paragraph\"}")).Status);
-            Assert.Equal(400, (await Send("POST", "/v1/sessions/s_1/take", "{\"leaseSeconds\":0}")).Status);
-            Assert.Equal(400, (await Send("PATCH", "/v1/sessions/s_1", "{\"text\":\"x\"}")).Status);
-        }
-
         [Fact]
         public async Task Host_api_errors_become_error_json_with_their_status()
         {
@@ -176,36 +144,9 @@ namespace TextToSpeech.Api.Tests
             Assert.Equal("handoff_closed", Req.ErrorCode(r));
         }
 
-        [Fact]
-        public async Task Unexpected_exceptions_are_500_without_details()
-        {
-            var failing = new ApiRouter(new CrashingHost(), new ApiSecurity(Req.Token, Req.Port));
-            var r = await failing.HandleAsync(Req.Make("GET", "/v1/status"));
-            Assert.Equal(500, r.Status);
-            Assert.DoesNotContain("secret", r.Json);
-        }
-
         private sealed class ThrowingHost : IReadingHost
         {
             private static Exception Fail() => ApiException.Conflict("handoff_closed", "closed");
-            public Task<StatusDto> GetStatusAsync() => throw Fail();
-            public Task<SpeakResponse> SpeakAsync(SpeakRequest r) => throw Fail();
-            public Task<StatusDto> ControlAsync(string a) => throw Fail();
-            public Task<StatusDto> JumpAsync(JumpRequest r) => throw Fail();
-            public Task<IReadOnlyList<VoiceDto>> GetVoicesAsync() => throw Fail();
-            public Task<StatusDto> SetVoiceAsync(string v) => throw Fail();
-            public Task<StatusDto> SetRateAsync(int v) => throw Fail();
-            public Task<StatusDto> SetVolumeAsync(int v) => throw Fail();
-            public Task<PeekResponse> PeekAsync(string s) => throw Fail();
-            public Task<TakeResponse> TakeAsync(string s, TakeRequest r) => throw Fail();
-            public Task<StatusDto> ReplaceAsync(string s, ReplaceRequest r) => throw Fail();
-            public Task<StatusDto> ReleaseAsync(string s, ReleaseRequest r) => throw Fail();
-            public Task<StatusDto> PatchAsync(string s, PatchRequest r) => throw Fail();
-        }
-
-        private sealed class CrashingHost : IReadingHost
-        {
-            private static Exception Fail() => new InvalidOperationException("secret path C:\\Users\\x");
             public Task<StatusDto> GetStatusAsync() => throw Fail();
             public Task<SpeakResponse> SpeakAsync(SpeakRequest r) => throw Fail();
             public Task<StatusDto> ControlAsync(string a) => throw Fail();

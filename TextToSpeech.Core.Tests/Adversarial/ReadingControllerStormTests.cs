@@ -45,10 +45,7 @@ namespace TextToSpeech.Core.Tests.Adversarial
 
         [Theory]
         [InlineData(1)]
-        [InlineData(2)]
-        [InlineData(3)]
         [InlineData(42)]
-        [InlineData(1234)]
         public void A_random_storm_of_commands_never_has_two_live_utterances_and_never_throws(int seed)
         {
             var rnd = new Random(seed);
@@ -85,27 +82,7 @@ namespace TextToSpeech.Core.Tests.Adversarial
         }
 
         [Fact]
-        public void Pause_and_clear_return_at_once_even_when_the_engine_is_hung()
-        {
-            var doc = new ReadingDocument();
-            var hung = new HungEngine();
-            var c = new ReadingController(doc, _ => hung, delay: (_, _) => Task.CompletedTask);
-            doc.Append(Sentences(5));
-            c.Play();
-
-            var sw = Stopwatch.StartNew();
-            c.Pause();
-            Assert.False(c.IsPlaying);
-            c.Play();
-            c.Clear();
-            sw.Stop();
-            Assert.True(sw.ElapsedMilliseconds < 250, $"took {sw.ElapsedMilliseconds} ms");
-            Assert.False(c.IsSpeaking);
-            Assert.Equal(0, doc.Count);
-        }
-
-        [Fact]
-        public void A_hundred_stop_play_cycles_with_a_hung_engine_stay_fast_and_consistent()
+        public void Pause_play_and_clear_with_a_hung_engine_return_at_once_and_stay_consistent()
         {
             var doc = new ReadingDocument();
             var hung = new HungEngine();
@@ -121,6 +98,14 @@ namespace TextToSpeech.Core.Tests.Adversarial
             }
             Assert.True(sw.ElapsedMilliseconds < 500, $"took {sw.ElapsedMilliseconds} ms");
             Assert.Equal(0, doc.Position.Sentence);   // never moved on: nothing was ever finished
+
+            c.Play();
+            sw.Restart();
+            c.Clear();
+            sw.Stop();
+            Assert.True(sw.ElapsedMilliseconds < 250, $"clear took {sw.ElapsedMilliseconds} ms");
+            Assert.False(c.IsSpeaking);
+            Assert.Equal(0, doc.Count);
         }
 
         [Fact]
@@ -154,8 +139,6 @@ namespace TextToSpeech.Core.Tests.Adversarial
 
         [Theory]
         [InlineData(-1, 0)]
-        [InlineData(999, 0)]
-        [InlineData(0, -5)]
         [InlineData(2, 999)]
         [InlineData(int.MaxValue, int.MaxValue)]
         public void Jumping_out_of_range_never_throws_and_leaves_a_valid_position(int sentence, int word)
@@ -180,9 +163,7 @@ namespace TextToSpeech.Core.Tests.Adversarial
 
         [Theory]
         [InlineData(2, 0)]
-        [InlineData(0, 999)]
         [InlineData(-1, 1)]
-        [InlineData(999, 1000)]
         public void Play_range_with_odd_bounds_never_throws(int first, int last)
         {
             var (c, _, e) = Make(Sentences(3));

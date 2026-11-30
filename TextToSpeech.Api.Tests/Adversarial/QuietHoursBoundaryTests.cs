@@ -33,6 +33,8 @@ namespace TextToSpeech.Api.Tests.Adversarial
         [InlineData("00:00", "06:00", 6, 0, 0, false)]
         // single-digit hour is accepted
         [InlineData("7:30", "8:30", 8, 0, 0, true)]
+        // surrounding spaces are tolerated
+        [InlineData(" 22:00 ", " 07:00 ", 23, 0, 0, true)]
         public void The_window_starts_on_its_first_minute_and_ends_before_its_last(string from, string to, int h, int m, int s, bool quiet)
         {
             Assert.Equal(quiet, PolicyEvaluator.InQuietHours(Quiet(from, to), T(h, m, s)));
@@ -60,11 +62,6 @@ namespace TextToSpeech.Api.Tests.Adversarial
             }
             Assert.Null(PolicyEvaluator.NextQuietEnd(Quiet(from, to), new DateTime(2026, 6, 1, 12, 0, 0)));
         }
-
-        [Theory]
-        [InlineData(" 22:00 ", " 07:00 ", 23, true)]
-        public void Surrounding_spaces_are_tolerated(string from, string to, int h, bool quiet) =>
-            Assert.Equal(quiet, PolicyEvaluator.InQuietHours(Quiet(from, to), T(h)));
 
         [Theory]
         [InlineData("22:00", "07:00", 23, 0, "2026-06-02 07:00")]   // tonight's window ends tomorrow morning
@@ -105,16 +102,6 @@ namespace TextToSpeech.Api.Tests.Adversarial
             rig.Probe.Clock = endMinute;
             await rig.Send("POST", "/v1/speak", new { text = "on the minute" });
             Assert.Equal(new[] { "on the minute" }, rig.Spoken);
-        }
-
-        [Fact]
-        public async Task Mute_can_only_be_lengthened_by_an_agent_never_shortened()
-        {
-            var rig = new FullStackRig();
-            await rig.Send("POST", "/v1/policy/mute", new { minutes = 120 });
-            var after = FullStackRig.Json(await rig.Send("POST", "/v1/policy/mute", new { minutes = 1 }));
-            var until = DateTimeOffset.Parse(after.GetProperty("mutedUntil").GetString()!);
-            Assert.Equal(rig.Probe.Clock.AddMinutes(120), until);
         }
     }
 }

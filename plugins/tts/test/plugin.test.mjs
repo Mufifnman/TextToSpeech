@@ -18,14 +18,21 @@ test('bundled scripts match integrations/ (copy them again if this fails)', () =
   }
 });
 
-test('manifests are valid JSON', () => {
+test('manifests are valid JSON and hooks.json wires Stop and UserPromptSubmit', () => {
   for (const f of ['.claude-plugin/plugin.json', '.mcp.json', 'hooks/hooks.json']) JSON.parse(readFileSync(join(root, f), 'utf8'));
   JSON.parse(readFileSync(join(repo, '.claude-plugin/marketplace.json'), 'utf8'));
+  const h = JSON.parse(readFileSync(join(root, 'hooks/hooks.json'), 'utf8')).hooks;
+  assert.match(h.Stop[0].hooks[0].command, /auto-read\.mjs/);
+  assert.match(h.UserPromptSubmit[0].hooks[0].command, /focus\.mjs/);
 });
 
 test('toSpeakable strips markdown and code', () => {
   const t = toSpeakable('# Title\n\nUse `foo` and [the docs](https://x.io).\n\n```js\nconst a = 1;\n```\n\n- one\n- **two**\n');
   assert.equal(t, 'Title\n\nUse foo and the docs.\n\none\ntwo');
+  // tilde, long and unclosed code fences are dropped too
+  assert.equal(toSpeakable('Before.\n\n~~~\nsecret = 1\n~~~\n\nAfter.'), 'Before.\n\nAfter.');
+  assert.equal(toSpeakable('Before.\n\n````md\n```js\nx\n```\ny\n````\n\nAfter.'), 'Before.\n\nAfter.');
+  assert.equal(toSpeakable('Before.\n\n```js\nnever closed = 1'), 'Before.');
 });
 
 test('toSpeakable trims long text at a sentence', () => {
@@ -72,35 +79,24 @@ function runScript(script, env, input) {
 const runHook = (env, input) => runScript('hooks/auto-read.mjs', env, input);
 const E = (url, extra = {}) => ({ TTS_API_URL: url, TTS_API_TOKEN: 't', TTS_AUTO_READ: '', ...extra });
 
-test('hook is silent when the app setting and the environment both say off', async () => {
-  await withServer(async (url, seen) => {
-    const code = await runHook(E(url), '{}');
-    assert.equal(code, 0); assert.equal(seen.length, 0);
-  });
+test('hook follows the app setting, the environment and the app\'s policy', async () => {
+  const appReply = { mayRead: true, reasons: [], policy: { autoRead: 'reply' } };
+  const cases = [
+    { name: 'app setting and environment both off: silent', env: {}, input: {}, policy: ALLOW, spoken: undefined },
+    { name: 'environment unset: follows the app setting', env: {}, input: { last_assistant_message: 'From the app setting.' }, policy: appReply, spoken: 'From the app setting.' },
+    { name: 'environment off beats the app setting', env: { TTS_AUTO_READ: 'off' }, input: { last_assistant_message: 'x' }, policy: appReply, spoken: undefined },
+    { name: 'app says reading is not allowed now: silent', env: { TTS_AUTO_READ: 'reply' }, input: { last_assistant_message: 'x' },
+      policy: { mayRead: false, reasons: ['Quiet hours (22:00 to 07:00).'], policy: { autoRead: 'reply' } }, spoken: undefined },
+  ];
+  for (const c of cases) {
+    await withServer(async (url, seen) => {
+      const code = await runHook(E(url, c.env), JSON.stringify(c.input));
+      assert.deepEqual({ code, spoken: seen.map((r) => r.text) }, { code: 0, spoken: c.spoken === undefined ? [] : [c.spoken] }, c.name);
+    }, c.policy);
+  }
 });
 
-test('hook follows the app setting when the environment is unset', async () => {
-  await withServer(async (url, seen) => {
-    await runHook(E(url), JSON.stringify({ last_assistant_message: 'From the app setting.' }));
-    assert.equal(seen[0].text, 'From the app setting.');
-  }, { mayRead: true, reasons: [], policy: { autoRead: 'reply' } });
-});
-
-test('environment off beats the app setting', async () => {
-  await withServer(async (url, seen) => {
-    await runHook(E(url, { TTS_AUTO_READ: 'off' }), JSON.stringify({ last_assistant_message: 'x' }));
-    assert.equal(seen.length, 0);
-  }, { mayRead: true, reasons: [], policy: { autoRead: 'reply' } });
-});
-
-test('hook says nothing when the app says reading is not allowed now', async () => {
-  await withServer(async (url, seen) => {
-    await runHook(E(url, { TTS_AUTO_READ: 'reply' }), JSON.stringify({ last_assistant_message: 'x' }));
-    assert.equal(seen.length, 0);
-  }, { mayRead: false, reasons: ['Quiet hours (22:00 to 07:00).'], policy: { autoRead: 'reply' } });
-});
-
-test('hook reads the last reply when TTS_AUTO_READ=reply', async () => {
+test('hook reads the last reply when TTS_AUTO_READ=reply, preferring last_assistant_message over the transcript', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'tts-'));
   const tp = join(dir, 't.jsonl');
   writeFileSync(tp, JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'All **done**.' }] } }));
@@ -108,6 +104,9 @@ test('hook reads the last reply when TTS_AUTO_READ=reply', async () => {
     const code = await runHook(E(url, { TTS_AUTO_READ: 'reply' }), JSON.stringify({ transcript_path: tp }));
     assert.equal(code, 0);
     assert.equal(seen[0].text, 'All **done**.'); assert.equal(seen[0].popup, false);   // markdown goes on as written
+    await runHook(E(url, { TTS_AUTO_READ: 'reply' }),
+      JSON.stringify({ last_assistant_message: 'Direct reply.', transcript_path: '/nonexistent' }));
+    assert.equal(seen[1].text, 'Direct reply.');
   });
 });
 
@@ -139,26 +138,6 @@ test('prompt hook tells the app which window the user typed in', async () => {
   });
   const code = await runScript('hooks/focus.mjs', E('http://127.0.0.1:1'), '{}');
   assert.equal(code, 0);
-});
-
-test('hooks.json wires Stop and UserPromptSubmit', () => {
-  const h = JSON.parse(readFileSync(join(root, 'hooks/hooks.json'), 'utf8')).hooks;
-  assert.match(h.Stop[0].hooks[0].command, /auto-read\.mjs/);
-  assert.match(h.UserPromptSubmit[0].hooks[0].command, /focus\.mjs/);
-});
-
-test('toSpeakable drops tilde, long and unclosed code fences', () => {
-  assert.equal(toSpeakable('Before.\n\n~~~\nsecret = 1\n~~~\n\nAfter.'), 'Before.\n\nAfter.');
-  assert.equal(toSpeakable('Before.\n\n````md\n```js\nx\n```\ny\n````\n\nAfter.'), 'Before.\n\nAfter.');
-  assert.equal(toSpeakable('Before.\n\n```js\nnever closed = 1'), 'Before.');
-});
-
-test('hook prefers last_assistant_message over the transcript', async () => {
-  await withServer(async (url, seen) => {
-    await runHook(E(url, { TTS_AUTO_READ: 'reply' }),
-      JSON.stringify({ last_assistant_message: 'Direct reply.', transcript_path: '/nonexistent' }));
-    assert.equal(seen[0].text, 'Direct reply.');
-  });
 });
 
 test('toReadableMarkdown keeps headings and lists, drops code and links', () => {
@@ -243,8 +222,15 @@ test('the prompt hook hands over voice answers nobody collected', async () => {
 test('the MCP wait_for_reply tool waits for this window\'s answers', async () => {
   const { handle } = await import('../mcp/tts-mcp.mjs');
   await withReplyServer(async (url, seen) => {
-    Object.assign(process.env, E(url));
-    const res = await handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'wait_for_reply', arguments: { timeoutSeconds: 5 } } });
+    const env = E(url);
+    const saved = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]));
+    Object.assign(process.env, env);
+    let res;
+    try {
+      res = await handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'wait_for_reply', arguments: { timeoutSeconds: 5 } } });
+    } finally {
+      for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    }
     const take = seen.find((c) => c.url === '/v1/replies/take');
     assert.equal(take.body.waitSeconds, 5);
     assert.ok(take.body.source);

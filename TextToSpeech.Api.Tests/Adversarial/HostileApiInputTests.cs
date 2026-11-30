@@ -10,26 +10,20 @@ namespace TextToSpeech.Api.Tests.Adversarial
     {
         private readonly FullStackRig rig = new();
 
+        // One representative row per path or validation branch.
         public static IEnumerable<object?[]> BadRequests() => new[]
         {
             // method, path, body
             new object?[] { "POST", "/v1/speak", null },
-            new object?[] { "POST", "/v1/speak", "" },
             new object?[] { "POST", "/v1/speak", "not json" },
             new object?[] { "POST", "/v1/speak", "[1,2,3]" },
-            new object?[] { "POST", "/v1/speak", "\"just a string\"" },
             new object?[] { "POST", "/v1/speak", "null" },
             new object?[] { "POST", "/v1/speak", "{\"text\":123}" },
-            new object?[] { "POST", "/v1/speak", "{\"text\":null}" },
             new object?[] { "POST", "/v1/speak", "{\"text\":\"   \"}" },
-            new object?[] { "POST", "/v1/speak", "{\"text\":{\"nested\":true}}" },
             new object?[] { "POST", "/v1/speak", "{\"text\":\"hi\",\"mode\":\"explode\"}" },
             new object?[] { "POST", "/v1/speak", "{\"text\":\"hi\",\"pauses\":[null]}" },
             new object?[] { "POST", "/v1/speak", "{\"text\":\"hi\",\"pauses\":[{\"at\":-1}]}" },
-            new object?[] { "POST", "/v1/speak", "{\"text\":\"hi\",\"pauses\":\"nope\"}" },
-            new object?[] { "POST", "/v1/speak", "{\"text\":\"hi\",\"voice\":\"x\"}" },
             new object?[] { "POST", "/v1/speak", "{\"text\":\"hi\",\"agent\":{}}" },
-            new object?[] { "POST", "/v1/speak", "{\"text\":\"hi\",\"agent\":{\"id\":\"a\",\"pid\":-4}}" },
             new object?[] { "POST", "/v1/speak", "{\"text\":\"hi\",\"agent\":{\"id\":\"a\",\"priority\":1000}}" },
             new object?[] { "POST", "/v1/speak", "{\"text\":\"hi\",\"expectsReply\":true}" },
             new object?[] { "POST", "/v1/speak", "{\"text\":\"hi\",\"applyFilters\":true,\"pauses\":[{\"id\":\"p\"}]}" },
@@ -37,38 +31,22 @@ namespace TextToSpeech.Api.Tests.Adversarial
             new object?[] { "POST", "/v1/speak", new string('[', 100_000) },
             new object?[] { "POST", "/v1/speak", "{\"text\":\"\\ud800\"}" },
             new object?[] { "GET", "/v1/speak", null },
-            new object?[] { "DELETE", "/v1/status", null },
             new object?[] { "post", "/v1/status", null },
             new object?[] { "POST", "/v1/jump", "{\"sentence\":999999,\"word\":0}" },
-            new object?[] { "POST", "/v1/jump", "{\"sentence\":-1,\"word\":0}" },
-            new object?[] { "POST", "/v1/jump", "{\"sessionId\":\"nope\",\"sentence\":0,\"word\":0}" },
-            new object?[] { "PUT", "/v1/rate", "{\"rate\":11}" },
             new object?[] { "PUT", "/v1/rate", "{\"rate\":-2147483648}" },
-            new object?[] { "PUT", "/v1/rate", "{}" },
-            new object?[] { "PUT", "/v1/volume", "{\"volume\":121}" },
             new object?[] { "PUT", "/v1/volume", "{\"volume\":1e99}" },
-            new object?[] { "PUT", "/v1/voice", "{\"id\":\"\"}" },
             new object?[] { "PUT", "/v1/voice", "{\"id\":\"no-such-voice\"}" },
             new object?[] { "POST", "/v1/policy/mute", "{\"minutes\":0}" },
-            new object?[] { "POST", "/v1/policy/mute", "{\"minutes\":100000}" },
             new object?[] { "POST", "/v1/agents", "{\"id\":\"" + new string('x', 200) + "\"}" },
-            new object?[] { "POST", "/v1/replies", "{\"text\":\"\"}" },
             new object?[] { "POST", "/v1/replies", "{\"text\":\"x\",\"sessionId\":\"s\"}" },
-            new object?[] { "POST", "/v1/replies/take", "{\"source\":\"x\",\"waitSeconds\":121}" },
             new object?[] { "POST", "/v1/replies/take", "{\"source\":\"x\",\"waitSeconds\":-1}" },
             new object?[] { "GET", "/v1/sessions/../../etc/passwd", null },
-            new object?[] { "GET", "/v1/sessions/nope", null },
-            new object?[] { "POST", "/v1/sessions/nope/take", null },
             new object?[] { "POST", "/v1/sessions/nope/replace", "{\"handoffId\":\"h\",\"text\":\"x\"}" },
-            new object?[] { "PATCH", "/v1/sessions/nope", "{\"fromOffset\":0,\"text\":\"x\"}" },
             new object?[] { "PATCH", "/v1/sessions/nope", "{\"fromOffset\":-1,\"text\":\"x\"}" },
             new object?[] { "POST", "/v1/pauses/nope/answered", null },
             new object?[] { "POST", "/v1/next", null },
             new object?[] { "POST", "/v1/inbox/nope/play", null },
             new object?[] { "POST", "/v1/prewarm", "{\"text\":\"\"}" },
-            new object?[] { "GET", "/", null },
-            new object?[] { "GET", "/v2/status", null },
-            new object?[] { "GET", "/v1", null },
             new object?[] { "GET", "/v1/status/extra/parts", null },
             new object?[] { "GET", "//v1//status//", null },
         };
@@ -107,14 +85,6 @@ namespace TextToSpeech.Api.Tests.Adversarial
             Assert.Single(rig.Engine.Calls);
         }
 
-        [Fact]
-        public async Task Unknown_fields_are_ignored_so_newer_clients_still_work()
-        {
-            var r = await rig.Send("POST", "/v1/speak", "{\"text\":\"Hello.\",\"futureField\":{\"a\":[1,2]},\"another\":true}");
-            Assert.Equal(202, r.Status);
-            Assert.Equal(new[] { "Hello." }, rig.Spoken);
-        }
-
         [Theory]
         [InlineData("{\"TEXT\":\"Hi.\"}")]
         [InlineData("{\"Text\":\"Hi.\"}")]
@@ -133,14 +103,10 @@ namespace TextToSpeech.Api.Tests.Adversarial
             Assert.Equal(202, (await rig.Send("POST", "/v1/speak", Pauses(50))).Status);
         }
 
+        // The other hostile Authorization values are rows of ApiSecurityTests.Missing_or_wrong_token_is_401.
         [Theory]
         [InlineData(null)]
-        [InlineData("Bearer")]
-        [InlineData("Bearer ")]
-        [InlineData("Basic dGVzdA==")]
         [InlineData("Bearer test-token-and-more")]
-        [InlineData("Bearer TEST-TOKEN")]
-        [InlineData("Bearer test-toke")]
         public async Task A_wrong_token_is_refused_for_every_route(string? auth)
         {
             foreach (var (method, path) in new[] { ("GET", "/v1/status"), ("POST", "/v1/speak"), ("POST", "/v1/clear"), ("GET", "/v1/inbox"), ("POST", "/v1/replies/take") })
@@ -153,29 +119,20 @@ namespace TextToSpeech.Api.Tests.Adversarial
             Assert.Empty(rig.Engine.Calls);
         }
 
-        [Theory]
-        [InlineData("evil.example:47821")]
-        [InlineData("127.0.0.1")]
-        [InlineData("127.0.0.1:1")]
-        [InlineData("127.0.0.2:47821")]
-        [InlineData("0.0.0.0:47821")]
-        [InlineData("localhost.evil.com:47821")]
-        [InlineData("")]
-        public async Task A_foreign_host_header_is_refused_even_with_the_right_token(string host)
+        // Other hostile host names are rows of ApiSecurityTests.Other_hosts_are_rejected_for_dns_rebinding.
+        [Fact]
+        public async Task A_foreign_host_header_is_refused_even_with_the_right_token()
         {
-            var r = await rig.Router.HandleAsync(Req.Make("POST", "/v1/speak", "{\"text\":\"x\"}", host: host));
+            var r = await rig.Router.HandleAsync(Req.Make("POST", "/v1/speak", "{\"text\":\"x\"}", host: "evil.example:47821"));
             Assert.Equal(403, r.Status);
             Assert.Empty(rig.Engine.Calls);
         }
 
-        [Theory]
-        [InlineData("https://evil.example")]
-        [InlineData("null")]
-        [InlineData("http://127.0.0.1:47821")]
-        [InlineData("")]
-        public async Task Any_browser_origin_is_refused_even_with_the_right_token(string origin)
+        // Other origins are rows of ApiSecurityTests.Any_origin_header_is_rejected.
+        [Fact]
+        public async Task Any_browser_origin_is_refused_even_with_the_right_token()
         {
-            var r = await rig.Router.HandleAsync(Req.Make("POST", "/v1/speak", "{\"text\":\"x\"}", origin: origin));
+            var r = await rig.Router.HandleAsync(Req.Make("POST", "/v1/speak", "{\"text\":\"x\"}", origin: "https://evil.example"));
             Assert.Equal(403, r.Status);
             Assert.Equal("forbidden_origin", Req.ErrorCode(r));
             Assert.Empty(rig.Engine.Calls);

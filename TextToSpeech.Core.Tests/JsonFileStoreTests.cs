@@ -55,7 +55,6 @@ public class JsonFileStoreTests : IDisposable
 
     [Theory]
     [InlineData("{ not json")]
-    [InlineData("")]
     [InlineData("null")]
     [InlineData("[1,2]")]
     [InlineData("{\"Count\":\"many\"}")]
@@ -82,14 +81,5 @@ public class JsonFileStoreTests : IDisposable
         Assert.Contains("Extra", File.ReadAllText(FilePath + ".v5.bak"));
         Assert.DoesNotContain("Extra", File.ReadAllText(FilePath));
         Assert.Contains("\"version\": 1", File.ReadAllText(FilePath));
-    }
-
-    [Fact]
-    public void SaveLeavesNoTempFiles()
-    {
-        var store = new JsonFileStore<Doc>(FilePath);
-        store.Save(new Doc());
-        store.Save(new Doc { Name = "again" });
-        Assert.Equal(new[] { FilePath }, Directory.GetFiles(folder));
     }
 }

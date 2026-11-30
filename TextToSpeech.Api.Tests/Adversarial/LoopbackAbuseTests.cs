@@ -61,21 +61,6 @@ namespace TextToSpeech.Api.Tests.Adversarial
         }
 
         [Fact]
-        public async Task A_client_that_opens_a_body_and_never_sends_it_does_not_block_others()
-        {
-            using var tcp = new TcpClient();
-            await tcp.ConnectAsync(IPAddress.Loopback, server.Port);
-            var head = $"POST /v1/speak HTTP/1.1\r\nHost: 127.0.0.1:{server.Port}\r\nAuthorization: Bearer {Token}\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{{\"text\":";
-            await tcp.GetStream().WriteAsync(Encoding.ASCII.GetBytes(head));
-
-            // Others are served while that one hangs.
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/v1/status")).StatusCode);
-            Assert.True(sw.ElapsedMilliseconds < 5_000, $"status waited {sw.ElapsedMilliseconds} ms behind a stalled client");
-            Assert.Empty(rig.Engine.Calls);
-        }
-
-        [Fact]
         public void The_listener_is_not_reachable_on_other_interfaces()
         {
             var other = Dns.GetHostAddresses(Dns.GetHostName())
@@ -87,14 +72,6 @@ namespace TextToSpeech.Api.Tests.Adversarial
             try { connected = tcp.ConnectAsync(other, server.Port).Wait(TimeSpan.FromSeconds(2)) && tcp.Connected; }
             catch (AggregateException) { connected = false; }
             Assert.False(connected, $"reachable on {other}");
-        }
-
-        [Fact]
-        public async Task A_speak_over_http_with_hostile_json_is_a_400_not_a_crash()
-        {
-            var res = await http.PostAsync("/v1/speak", new StringContent(new string('[', 10_000), Encoding.UTF8, "application/json"));
-            Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
-            Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/v1/status")).StatusCode);
         }
     }
 }

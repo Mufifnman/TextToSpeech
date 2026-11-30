@@ -52,13 +52,10 @@ test('findConnection reports a missing or incomplete file', () => {
   assert.throws(() => findConnection({ TTS_API_FILE: 'x' }, () => '{}'), { code: 'not_running' });
 });
 
-test('findConnection reports a left-over api.json whose pid is gone', () => {
+test('findConnection checks the pid: a gone pid is refused; a missing or invalid pid, or the env override, skips the check', () => {
   const file = () => JSON.stringify({ port: 1234, token: 'abc', pid: 4242 });
   assert.throws(() => findConnection({ TTS_API_FILE: 'x' }, file, () => false), { code: 'not_running' });
   assert.deepEqual(findConnection({ TTS_API_FILE: 'x' }, file, () => true), { baseUrl: 'http://127.0.0.1:1234', token: 'abc' });
-});
-
-test('findConnection ignores a missing or invalid pid, and the env override skips the check', () => {
   const never = () => { throw new Error('should not be asked'); };
   assert.ok(findConnection({ TTS_API_FILE: 'x' }, () => JSON.stringify({ port: 1, token: 't' }), never));
   assert.ok(findConnection({ TTS_API_FILE: 'x' }, () => JSON.stringify({ port: 1, token: 't', pid: 'x' }), never));
@@ -97,13 +94,10 @@ test('call sends the bearer token and JSON body', async () => {
   assert.deepEqual(seen[0].body, { text: 'hi' });
 });
 
-test('call maps server errors to TtsError with the code', async () => {
+test('call maps server errors to TtsError with the code, and reports an unreachable app', async () => {
   await assert.rejects(call('GET', '/v1/conflict'), (e) => e instanceof TtsError && e.status === 409 && e.code === 'handoff_closed');
   await assert.rejects(call('GET', '/v1/status', undefined, { env: { TTS_API_URL: process.env.TTS_API_URL, TTS_API_TOKEN: 'wrong' } }),
     (e) => e.status === 401 && e.code === 'unauthorized');
-});
-
-test('call reports an unreachable app', async () => {
   await assert.rejects(call('GET', '/v1/status', undefined, { env: { TTS_API_URL: 'http://127.0.0.1:1', TTS_API_TOKEN: 't' } }),
     { code: 'unreachable' });
 });

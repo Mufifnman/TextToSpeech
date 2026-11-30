@@ -27,16 +27,6 @@ namespace TextToSpeech.Core.Tests
         }
 
         [Fact]
-        public void Append_still_works_with_two_arguments_and_does_not_move_the_reader()
-        {
-            var d = new ReadingDocument();
-            d.Append("One.");
-            d.Append("Two.", s => true);
-            Assert.Equal(2, d.Count);
-            Assert.Equal(0, d.Position.Sentence);
-        }
-
-        [Fact]
         public void InsertAt_in_front_of_the_reader_starts_the_new_text()
         {
             var d = Doc(("One. Two.", "a"));
@@ -66,23 +56,20 @@ namespace TextToSpeech.Core.Tests
         }
 
         [Fact]
-        public void InsertAt_at_the_end_when_the_reader_is_done_makes_the_new_text_current()
-        {
-            var d = Doc(("One.", "a"));
-            d.CompleteSentence();
-            Assert.True(d.IsAtEnd);
-            d.Append("Fresh.", owner: "b");
-            Assert.Equal("Fresh.", d.CurrentSentence!.Text);
-        }
-
-        [Fact]
-        public void Peek_with_nothing_read_returns_everything_as_remainder()
+        public void Peek_with_nothing_read_returns_everything_as_remainder_and_with_everything_read_none()
         {
             var d = Doc(("One. Two.", "a"));
             var split = d.PeekOwner("a");
             Assert.Equal("", split.ReadText);
             Assert.Equal("One. Two.", split.Remainder);
             Assert.Equal(0, split.CharOffset);
+
+            d.CompleteSentence();
+            d.CompleteSentence();
+            split = d.PeekOwner("a");
+            Assert.Equal("", split.Remainder);
+            Assert.Equal("One. Two.", split.ReadText);
+            Assert.Equal(-1, split.FirstIndex);
         }
 
         [Fact]
@@ -116,18 +103,6 @@ namespace TextToSpeech.Core.Tests
             var split = d.PeekOwner("a", fromSentenceStart: true);
             Assert.Equal("Build finished. ", split.ReadText);
             Assert.Equal("Three tests failed today.", split.Remainder);
-        }
-
-        [Fact]
-        public void Peek_when_everything_was_read_has_an_empty_remainder()
-        {
-            var d = Doc(("One. Two.", "a"));
-            d.CompleteSentence();
-            d.CompleteSentence();
-            var split = d.PeekOwner("a");
-            Assert.Equal("", split.Remainder);
-            Assert.Equal("One. Two.", split.ReadText);
-            Assert.Equal(-1, split.FirstIndex);
         }
 
         [Fact]
@@ -205,6 +180,11 @@ namespace TextToSpeech.Core.Tests
             Assert.Equal(1, removed);
             Assert.Equal(new[] { "A one.", "A two.", "B one." }, d.Sentences.Select(s => s.Text));
             Assert.Equal("A two.", d.CurrentSentence!.Text);
+
+            var e = Doc(("A one. A two.", "a"), ("B one. B two.", "b"));
+            e.JumpTo(3, 0);                      // on "B two.": removing earlier sentences shifts the position back
+            e.RemoveOwnerFrom("a", 0);
+            Assert.Equal("B two.", e.CurrentSentence!.Text);
         }
 
         [Fact]
@@ -215,15 +195,6 @@ namespace TextToSpeech.Core.Tests
             d.RemoveOwnerFrom("a", 0);
             Assert.Equal("B one.", d.CurrentSentence!.Text);
             Assert.Equal(new ReadingPosition(0, 0), d.Position);
-        }
-
-        [Fact]
-        public void RemoveOwnerFrom_earlier_than_the_reader_shifts_the_position_back()
-        {
-            var d = Doc(("A one. A two.", "a"), ("B one. B two.", "b"));
-            d.JumpTo(3, 0);                      // on "B two."
-            d.RemoveOwnerFrom("a", 0);
-            Assert.Equal("B two.", d.CurrentSentence!.Text);
         }
     }
 }

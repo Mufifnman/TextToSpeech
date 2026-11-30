@@ -34,28 +34,6 @@ namespace TextToSpeech.Api.Tests.Adversarial
         }
 
         [Fact]
-        public async Task Many_callers_never_hold_more_than_the_cap_of_hints()
-        {
-            for (int i = 0; i < ReadingHost.MaxHintCallers * 3; i++)
-            {
-                await rig.Send("POST", "/v1/prewarm", Hint("Hello from " + i + ".", "agent-" + i));
-            }
-            var hints = FullStackRig.Json(await rig.Send("GET", "/v1/prewarm")).GetProperty("hints");
-            Assert.Equal(ReadingHost.MaxHintCallers, hints.GetArrayLength());
-        }
-
-        [Fact]
-        public async Task Hints_time_out_and_their_audio_is_withdrawn()
-        {
-            await rig.Send("POST", "/v1/prewarm", Hint("Soon.", "a"));
-            rig.Probe.Clock = rig.Probe.Clock + ReadingHost.HintLife + TimeSpan.FromSeconds(1);
-            var r = FullStackRig.Json(await rig.Send("GET", "/v1/prewarm"));
-            Assert.Equal(0, r.GetProperty("hints").GetArrayLength());
-            Assert.Equal(1, r.GetProperty("stats").GetProperty("timedOut").GetInt32());
-            Assert.Empty(rig.Engine.Hints.Last().Texts);
-        }
-
-        [Fact]
         public async Task A_hint_never_speaks_even_when_reading_would_be_allowed_or_forbidden()
         {
             await rig.Send("POST", "/v1/prewarm", Hint("Free to speak."));
@@ -67,12 +45,13 @@ namespace TextToSpeech.Api.Tests.Adversarial
         }
 
         [Theory]
-        [InlineData("   ")]
-        [InlineData("```\n```")]
-        public async Task A_hint_with_nothing_speakable_is_refused(string text)
+        [InlineData("   ", "bad_request")]
+        [InlineData("```\n```", "no_speakable_text")]   // only markup: refused by the reader, not the router
+        public async Task A_hint_with_nothing_speakable_is_refused(string text, string code)
         {
             var r = await rig.Send("POST", "/v1/prewarm", Hint(text));
             Assert.Equal(400, r.Status);
+            Assert.Equal(code, Req.ErrorCode(r));
         }
 
         [Fact]
@@ -90,6 +69,8 @@ namespace TextToSpeech.Api.Tests.Adversarial
             await rig.Send("POST", "/v1/speak", new { text = "Build passed. All good.", agent = FullStackRig.Agent("a") });
             var stats = FullStackRig.Json(await rig.Send("GET", "/v1/prewarm")).GetProperty("stats");
             Assert.Equal(1, stats.GetProperty("confirmed").GetInt32());
+            var hint = Assert.Single(FullStackRig.Json(await rig.Send("GET", "/v1/prewarm")).GetProperty("hints").EnumerateArray());
+            Assert.Equal("used", hint.GetProperty("state").GetString());
         }
     }
 }

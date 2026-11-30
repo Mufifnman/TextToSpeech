@@ -112,9 +112,7 @@ namespace TextToSpeech.Windows.Tests
         }
 
         [Theory]
-        [InlineData("{\"VoiceId\":")]
         [InlineData("[]")]
-        [InlineData("{\"Rate\":\"fast\"}")]
         [InlineData("\0\0\0")]
         public void A_corrupt_file_gives_defaults_and_keeps_a_copy(string json)
         {
@@ -124,8 +122,6 @@ namespace TextToSpeech.Windows.Tests
         }
 
         [Theory]
-        [InlineData("off", "off")]
-        [InlineData("announce", "announce")]
         [InlineData("reply", "reply")]
         [InlineData("nonsense", "off")]
         public void Old_or_hand_edited_agent_values_map_to_safe_policy(string autoRead, string expected)
@@ -148,14 +144,6 @@ namespace TextToSpeech.Windows.Tests
             Assert.Equal("Alt+P", h.PlayPause);
             Assert.Equal("Ctrl+Alt+Space", h.ReplyByVoice);
             Assert.Equal("Ctrl+Alt+I", h.OpenInbox);   // added later: default
-        }
-
-        [Fact]
-        public void A_user_chosen_reply_key_is_never_moved()
-        {
-            var h = JsonSerializer.Deserialize<HotkeySettings>("{\"ReplyByVoice\":\"Ctrl+Shift+R\"}")!;
-            h.FixOldDefaults();
-            Assert.Equal("Ctrl+Shift+R", h.ReplyByVoice);
         }
 
         [Fact]

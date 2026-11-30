@@ -62,6 +62,15 @@ namespace TextToSpeech.Core.Tests
             Assert.Equal(2, doc.Sentences[2].Format!.GapFactor);
             Assert.True(doc.Sentences[0].Format!.StartsBlock);
             Assert.False(doc.Sentences[1].Format!.StartsBlock);
+
+            var engine = new FakeEngine();
+            var gaps = new List<TimeSpan>();
+            var reading = new ReadingController(doc, _ => engine, delay: (gap, _) => { gaps.Add(gap); return Task.CompletedTask; }) { GapMs = 300 };
+            reading.Play();
+            engine.Finish(0);
+            engine.Finish(1);
+            Assert.Equal(TimeSpan.FromMilliseconds(300), gaps[0]);
+            Assert.Equal(TimeSpan.FromMilliseconds(600), gaps[1]);   // after a list item: double pause
         }
 
         [Fact]
@@ -94,22 +103,13 @@ namespace TextToSpeech.Core.Tests
         }
 
         [Fact]
-        public void PauseSpecs_AttachToTheBlockThatContainsTheOffset()
+        public void BlocksKeepTheirOriginalText_ForTheRawView()
         {
-            const string text = "Intro here.\n\n1. Which branch?\n2. Add tests?\n\nBye.";
             var doc = new ReadingDocument();
-            doc.AppendMarkdown(text, pauses: new[]
-            {
-                new PauseSpec("a", "Which branch?", text.IndexOf("Which", StringComparison.Ordinal)),
-                new PauseSpec("b", null, text.Length + 50),   // past the end: the last block
-            });
-
-            var pauses = doc.Pauses();
-            Assert.Equal(2, pauses.Count);
-            Assert.Equal("Which branch?", pauses[0].Sentence.Text);
-            Assert.Equal("a", pauses[0].Sentence.Pause!.Id);
-            Assert.Equal("Bye.", pauses[1].Sentence.Text);
-            Assert.Null(pauses[1].Sentence.Pause!.Label);
+            doc.AppendMarkdown("## Title\n- **bold** item. More.");
+            Assert.Equal("## Title", doc.Sentences[0].Format!.Raw);
+            Assert.Equal("- **bold** item. More.", doc.Sentences[1].Format!.Raw);
+            Assert.Null(doc.Sentences[2].Format!.Raw);   // only the first sentence of a block carries it
         }
 
         [Fact]

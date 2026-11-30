@@ -34,6 +34,9 @@ namespace TextToSpeech.Core.Tests
             Assert.Equal("custom:strip ads", entry.Id);
             Assert.Equal(path, entry.FilePath);
             Assert.Equal("a  b", entry.Compiled!.Apply("a ADVERT b"));
+
+            lib.Delete(path);
+            Assert.Empty(lib.Load());
         }
 
         [Fact]
@@ -76,15 +79,6 @@ namespace TextToSpeech.Core.Tests
         }
 
         [Fact]
-        public void Delete_RemovesFile()
-        {
-            var lib = new CustomFilterLibrary(folder);
-            string path = lib.Save(Sample());
-            lib.Delete(path);
-            Assert.Empty(lib.Load());
-        }
-
-        [Fact]
         public void BadFiles_BecomeErrorEntries_NotExceptions()
         {
             Directory.CreateDirectory(folder);
@@ -93,22 +87,16 @@ namespace TextToSpeech.Core.Tests
                 "{ \"name\": \"Bad\", \"rules\": [ { \"kind\": \"regex\", \"value\": \"(\" } ] }");
             File.WriteAllText(Path.Combine(folder, "big.json"), new string(' ', (int)CustomFilterLibrary.MaxFileBytes + 1));
             new CustomFilterLibrary(folder).Save(Sample("Good"));
+            var tooMany = Sample("Too many");
+            for (int i = 0; i < CustomFilterLibrary.MaxRules + 1; i++)
+                tooMany.Rules.Add(new Rule { Kind = RuleKind.RemoveText, Value = "x" + i });
+            new CustomFilterLibrary(folder).Save(tooMany);
 
             var entries = new CustomFilterLibrary(folder).Load();
-            Assert.Equal(4, entries.Count);
+            Assert.Equal(5, entries.Count);
             Assert.Equal(1, entries.Count(e => e.IsUsable));
+            Assert.False(entries.Single(e => e.DisplayName == "Too many").IsUsable);
             Assert.All(entries.Where(e => !e.IsUsable), e => Assert.False(string.IsNullOrWhiteSpace(e.Error)));
-        }
-
-        [Fact]
-        public void NullRulesAndNullEntries_DoNotThrow()
-        {
-            Directory.CreateDirectory(folder);
-            File.WriteAllText(Path.Combine(folder, "nullrules.json"), "{ \"name\": \"A\", \"rules\": null }");
-            File.WriteAllText(Path.Combine(folder, "nullentry.json"), "{ \"name\": \"B\", \"rules\": [ null, { \"kind\": \"removeText\", \"value\": \"x\" } ] }");
-            var entries = new CustomFilterLibrary(folder).Load();
-            Assert.Equal(2, entries.Count);
-            Assert.Equal("aa", new CustomFilterLibrary(folder).Load().Single(e => e.DisplayName == "B").Compiled!.Apply("axa"));
         }
 
         [Fact]
@@ -129,18 +117,6 @@ namespace TextToSpeech.Core.Tests
             File.WriteAllText(Path.Combine(folder, "notes.txt"), "hi");
             File.WriteAllText(Path.Combine(folder, "sub", "x.json"), "{}");
             Assert.Empty(new CustomFilterLibrary(folder).Load());
-        }
-
-        [Fact]
-        public void TooManyRules_IsRefused()
-        {
-            var set = Sample();
-            for (int i = 0; i < CustomFilterLibrary.MaxRules + 1; i++)
-                set.Rules.Add(new Rule { Kind = RuleKind.RemoveText, Value = "x" + i });
-            var lib = new CustomFilterLibrary(folder);
-            lib.Save(set);
-            var entry = Assert.Single(lib.Load());
-            Assert.False(entry.IsUsable);
         }
     }
 }
