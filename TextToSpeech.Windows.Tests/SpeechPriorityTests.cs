@@ -4,6 +4,7 @@ using Xunit;
 namespace TextToSpeech.Windows.Tests;
 
 // Efficiency Mode roughly doubled Kokoro's time per sentence on Kevin's laptop (see NeuralBenchmark.MeasureEfficiencyMode).
+[Collection(ProcessPriorityCollection.Name)]
 public class SpeechPriorityTests
 {
     [Fact]

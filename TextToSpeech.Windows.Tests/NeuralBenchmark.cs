@@ -9,6 +9,7 @@ namespace TextToSpeech.Windows.Tests;
 
 // Timing probe for the neural voices. Needs the voices downloaded on this PC, so it is tagged LocalOnly
 // and does nothing where they are missing. Run: dotnet test --filter "Category=LocalOnly" --logger "console;verbosity=detailed"
+[Collection(ProcessPriorityCollection.Name)]
 public class NeuralBenchmark
 {
     private readonly ITestOutputHelper output;
