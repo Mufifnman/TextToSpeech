@@ -102,9 +102,10 @@ public class ThemeTests
         });
     }
 
-    // Catches XAML that compiles but fails when the window is built (missing resources, bad templates).
-    // Windows refuses to make a normal WPF window see-through after it exists, so the main window draws
-    // its own title bar and allows transparency; that is what lets the opacity setting work.
+    // Building the main window and dialogs catches XAML that compiles but fails at runtime (missing
+    // resources, bad templates). It also checks the main window allows transparency: Windows refuses to
+    // make a normal WPF window see-through after it exists, so the window draws its own title bar, and
+    // that is what lets the opacity setting work.
     [Fact]
     public void MainWindowAndDialogsBuildWithTheThemedStyles()
     {
@@ -218,6 +219,7 @@ public class OcrSettingTests
     [InlineData("Tesseract", TextToSpeech.OcrOptions.Tesseract)]
     [InlineData("tesseract", TextToSpeech.OcrOptions.Tesseract)]
     [InlineData("garbage", TextToSpeech.OcrOptions.Windows)]
+    [InlineData("99", TextToSpeech.OcrOptions.Windows)]
     public void SavedOcrEngine_MapsToTheOption_AndBadValuesFallBackToWindows(string saved, TextToSpeech.OcrOptions expected)
     {
         Assert.Equal(expected, new TextToSpeech.AppSettings { OcrEngine = saved }.GetOcrOption());
@@ -254,6 +256,12 @@ public class OcrSettingTests
 
 public class SentenceGapTests
 {
+    [Fact]
+    public void DefaultGapIsAbout300ms_AndIsAnAppSetting()
+    {
+        Assert.Equal(300, new TextToSpeech.AppSettings().SentenceGapMs);
+    }
+
     [Theory]
     [InlineData(false, 0, 0)]            // 0 turns the pause off
     [InlineData(false, 5000, 2000)]      // capped

@@ -8,8 +8,7 @@ namespace TextToSpeech.Api.Tests
     {
         private DateTimeOffset now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
 
-        private QuietInbox Make(int max = 200, List<IReadOnlyList<InboxItem>>? saves = null) =>
-            new(null, saves == null ? null : saves.Add, () => now, max);
+        private QuietInbox Make() => new(null, null, () => now);
 
         [Fact]
         public void Items_are_kept_oldest_first_with_who_sent_them()

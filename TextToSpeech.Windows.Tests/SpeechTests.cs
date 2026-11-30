@@ -60,7 +60,7 @@ public class AudioGainTests
     [InlineData(0.5f, 0.0f, 0.0f)]
     [InlineData(0.95f, 1.0f, 0.95f)]   // full gain does not alter loud original audio
     [InlineData(0.5f, 1.2f, 0.6f)]     // a boost under the soft knee is still a plain multiply
-    public void AtOrBelowFullGain_IsAPlainMultiply(float sample, float gain, float expected)
+    public void AtOrBelowFullGain_OrBoostedUnderTheSoftKnee_IsAPlainMultiply(float sample, float gain, float expected)
     {
         Assert.Equal(expected, AudioGain.Apply(sample, gain), 5);
     }
@@ -156,6 +156,7 @@ public class KokoroNamesTests
     [Fact]
     public void EveryVoiceOfTheV019Release_GetsAReadableName()
     {
+        Assert.Equal(11, NeuralModelFolder.KokoroEnV019.Length);
         Assert.All(NeuralModelFolder.KokoroEnV019, id =>
         {
             string friendly = KokoroNames.Friendly(id);

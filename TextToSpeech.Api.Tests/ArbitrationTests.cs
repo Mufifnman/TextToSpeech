@@ -218,6 +218,18 @@ namespace TextToSpeech.Api.Tests
         }
 
         [Fact]
+        public void Waiting_text_expires()
+        {
+            arb.Submit(A("a"), "a1", "queue", 5);
+            arb.Submit(A("b"), "b1", "queue", 5);
+            now += TimeSpan.FromHours(3);
+            Assert.Single(arb.WaitingOrder()); // the default is 4 hours
+            now += TimeSpan.FromHours(2);
+            Assert.Empty(arb.WaitingOrder());
+            Assert.Null(arb.OnReadingFinished());
+        }
+
+        [Fact]
         public void Auto_expire_can_be_turned_off_or_changed()
         {
             TimeSpan? ttl = null;

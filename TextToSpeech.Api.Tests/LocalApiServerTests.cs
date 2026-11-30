@@ -115,22 +115,37 @@ namespace TextToSpeech.Api.Tests
             throw new TimeoutException("never saw '" + marker + "'. Got: " + sb);
         }
 
-        [Fact]
-        public async Task A_client_that_stalls_mid_body_does_not_block_others_and_is_dropped()
+        private async Task<NetworkStream> StallMidBodyAsync(TcpClient slow)
         {
-            server.RequestReadTimeout = TimeSpan.FromMilliseconds(300);
-            using var slow = new TcpClient();
             await slow.ConnectAsync(IPAddress.Loopback, server.Port);
             var stream = slow.GetStream();
             var head = Encoding.ASCII.GetBytes(
                 $"POST /v1/speak HTTP/1.1\r\nHost: 127.0.0.1:{server.Port}\r\nAuthorization: Bearer {Token}\r\n" +
                 "Content-Type: application/json\r\nContent-Length: 500\r\n\r\n{\"text\":\"par");
             await stream.WriteAsync(head);
+            return stream;
+        }
 
-            // Others are served while that one hangs.
+        [Fact]
+        public async Task A_client_that_stalls_mid_body_does_not_block_others()
+        {
+            // Default read timeout (10 s): the stalled client still holds its connection while others ask.
+            using var slow = new TcpClient();
+            await StallMidBodyAsync(slow);
+
             var sw = System.Diagnostics.Stopwatch.StartNew();
             Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/v1/status")).StatusCode);
-            Assert.True(sw.ElapsedMilliseconds < 5_000, $"status waited {sw.ElapsedMilliseconds} ms behind a stalled client");
+            Assert.True(sw.ElapsedMilliseconds < 2_000, $"status waited {sw.ElapsedMilliseconds} ms behind a stalled client");
+            Assert.True(slow.Connected, "the stalled client should still be connected while status is answered");
+            Assert.Empty(rig.Engine.Calls);
+        }
+
+        [Fact]
+        public async Task A_client_that_stalls_mid_body_is_dropped_and_the_server_keeps_serving()
+        {
+            server.RequestReadTimeout = TimeSpan.FromMilliseconds(300);
+            using var slow = new TcpClient();
+            var stream = await StallMidBodyAsync(slow);
 
             // The server gives up on the stalled body and closes the connection instead of waiting forever.
             var buffer = new byte[256];

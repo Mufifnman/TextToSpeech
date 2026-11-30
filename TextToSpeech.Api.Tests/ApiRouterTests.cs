@@ -144,9 +144,36 @@ namespace TextToSpeech.Api.Tests
             Assert.Equal("handoff_closed", Req.ErrorCode(r));
         }
 
+        [Fact]
+        public async Task Unexpected_exceptions_are_500_without_details()
+        {
+            var failing = new ApiRouter(new CrashingHost(), new ApiSecurity(Req.Token, Req.Port));
+            var r = await failing.HandleAsync(Req.Make("GET", "/v1/status"));
+            Assert.Equal(500, r.Status);
+            Assert.DoesNotContain("secret", r.Json);
+        }
+
         private sealed class ThrowingHost : IReadingHost
         {
             private static Exception Fail() => ApiException.Conflict("handoff_closed", "closed");
+            public Task<StatusDto> GetStatusAsync() => throw Fail();
+            public Task<SpeakResponse> SpeakAsync(SpeakRequest r) => throw Fail();
+            public Task<StatusDto> ControlAsync(string a) => throw Fail();
+            public Task<StatusDto> JumpAsync(JumpRequest r) => throw Fail();
+            public Task<IReadOnlyList<VoiceDto>> GetVoicesAsync() => throw Fail();
+            public Task<StatusDto> SetVoiceAsync(string v) => throw Fail();
+            public Task<StatusDto> SetRateAsync(int v) => throw Fail();
+            public Task<StatusDto> SetVolumeAsync(int v) => throw Fail();
+            public Task<PeekResponse> PeekAsync(string s) => throw Fail();
+            public Task<TakeResponse> TakeAsync(string s, TakeRequest r) => throw Fail();
+            public Task<StatusDto> ReplaceAsync(string s, ReplaceRequest r) => throw Fail();
+            public Task<StatusDto> ReleaseAsync(string s, ReleaseRequest r) => throw Fail();
+            public Task<StatusDto> PatchAsync(string s, PatchRequest r) => throw Fail();
+        }
+
+        private sealed class CrashingHost : IReadingHost
+        {
+            private static Exception Fail() => new InvalidOperationException("secret path C:\\Users\\x");
             public Task<StatusDto> GetStatusAsync() => throw Fail();
             public Task<SpeakResponse> SpeakAsync(SpeakRequest r) => throw Fail();
             public Task<StatusDto> ControlAsync(string a) => throw Fail();

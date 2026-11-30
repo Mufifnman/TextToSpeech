@@ -220,6 +220,18 @@ public class FilterToggleTests
     }
 
     [Fact]
+    public void OcrFiltersRespectTheAuthorYearToggle()
+    {
+        string on = "Known (Smith, 2004).";
+        Filters.ApplyOcrFilters(ref on, new FilterSettings());
+        Assert.Equal("Known .", on);
+
+        string off = "Known (Smith, 2004).";
+        Filters.ApplyOcrFilters(ref off, Off("author-year"));
+        Assert.Equal("Known (Smith, 2004).", off);
+    }
+
+    [Fact]
     public void OcrStageSkipsClipboardOnlyFilters()
     {
         string text = "Fill in _____.[1]";

@@ -17,6 +17,8 @@ public class FilterAdversarialTests
         new object[] { string.Concat(Enumerable.Repeat("(Smith, ", 5_000)) },
         new object[] { string.Concat(Enumerable.Repeat("[1", 5_000)) },
         new object[] { string.Concat(Enumerable.Repeat("p. ", 5_000)) },
+        new object[] { new string('*', 20_000) },   // the only large inputs for the emphasis filters
+        new object[] { new string('_', 20_000) },
         new object[] { "Emoji 👨‍👩‍👧 and RTL مرحبا (Smith, 2004) [1]." },
         new object[] { "\ud800 lone surrogate" },
     };
