@@ -554,7 +554,7 @@ namespace TextToSpeech.Api
                 point = at.Point;
             }
 
-            var reply = new ReplyDto(++replySeq, owner, SourceOf(owner), point.Id, point.Label, text, DateTimeOffset.UtcNow);
+            var reply = new ReplyDto(++replySeq, owner, SourceOf(owner), point.Id, point.Label, text, now());
             replies.Add(reply);
             if (replies.Count > MaxReplies)
             {
@@ -566,7 +566,7 @@ namespace TextToSpeech.Api
             return Task.FromResult(reply);
         }
 
-        private void DropOldReplies() => replies.RemoveAll(r => DateTimeOffset.UtcNow - r.At > ReplyLifetime);
+        private void DropOldReplies() => replies.RemoveAll(r => now() - r.At > ReplyLifetime);
 
         private bool Matches(ReplyDto r, string? source, string? sessionId) =>
             (source == null || r.Source == source) && (sessionId == null || r.SessionId == sessionId);
