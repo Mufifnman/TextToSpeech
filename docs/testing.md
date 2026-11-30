@@ -22,6 +22,11 @@ The cloud build environment has no .NET SDK, so only Windows CI (GitHub Actions,
 
 `LocalOnly` tests (OCR, `GapProbe`, `NeuralBenchmark`) speak aloud or need downloaded voices; CI skips them with `--filter "Category!=LocalOnly"`. Run them on a dev PC: `dotnet test TextToSpeech.Windows.Tests --filter "Category=LocalOnly" --logger "console;verbosity=detailed"`.
 
+## Where the tests live
+- `TextToSpeech.Api.Tests/Goals/`: goal tests. `FullStackRig` wires router, arbitration, reading host, controller and a scripted engine as the app does, so goal tests talk HTTP-shaped requests only.
+- `*/Adversarial/`: hostile input, command storms, hung engines, races, boundaries and bounds (implementation tier: they pin invariants, not exact sequences).
+- `TextToSpeech.Windows.Tests/SettingsFixtureTests.cs`: settings, hotkeys and filters files as older versions wrote them.
+
 ## Rules
 - A bug fix ships with a test that failed first. Behavior ships with tests; risky paths use fakes (engine, clock, file system, UI hook).
 - A change to engine, queue, prewarm, chunking or filters pastes before/after numbers from `NeuralBenchmark` (local only; CI cannot show them). No time-to-first-audio budget is set yet: it is set once a baseline is measured.

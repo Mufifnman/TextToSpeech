@@ -10,7 +10,7 @@ Rule of thumb: would the test still make sense if the feature were rebuilt anoth
 
 ## Goal files
 - [project.md](project.md): the purpose of the project and the lasting promises (`PRJ-n`).
-- One file per feature, written in the grill-me stage (goal, parameters, boundaries, non-goals): [quiet-hours-inbox.md](quiet-hours-inbox.md) (`QI-n`).
+- One file per feature, written in the grill-me stage (goal, parameters, boundaries, non-goals): [quiet-hours-inbox.md](quiet-hours-inbox.md) (`QI-n`), [question-pauses.md](question-pauses.md) (`QP-n`, proposed), [voice-replies.md](voice-replies.md) (`VR-n`, proposed).
 
 Each goal line looks like `- **QI-4** [auto] Text.` with one status:
 - `[auto]`: at least one test carries `[Trait("Goal", "QI-4")]`, or the check script itself does it.
