@@ -35,6 +35,8 @@ Goal checks by hand:
 - **QI-3** With quiet hours on, a hotkey read (Alt+R) and a button read still speak.
 - **QI-12** The inbox opens from the main window button, from the tray (tooltip shows the count) and with Ctrl+Alt+I.
 - **QI-11** (sound and notice) After quiet hours, with items waiting and the PC idle 2 minutes, touching the mouse gives one ping and "N reads waiting".
+- **PRJ-1** (the window) Start a long neural read and press Stop (button, hotkey and tray): silence comes at once, within about a quarter second.
+- **PRJ-21** (controls built in code) Narrator names each inbox row button and the follow-text button, not just "button".
 - **PRJ-2** Tab reaches Stop, Skip and the options; after a mouse click on Skip, Space still plays or pauses.
 - **PRJ-3** Click a word, start a read, switch voices: the window never freezes for more than about half a second.
 - **PRJ-7** Typing in another app during an API read is not interrupted (no focus steal).

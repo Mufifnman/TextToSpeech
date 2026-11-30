@@ -30,6 +30,7 @@ dotnet test TextToSpeech.Tests               # filters
 node --test integrations/test/integration.test.mjs plugins/tts/test/plugin.test.mjs
 dotnet test PlainRules/PlainRules.sln        # the standalone rule engine
 dotnet test TextToSpeech.Windows.Tests       # needs Windows (audio, OCR, WPF)
+dotnet run --project TextToSpeech            # run the app (Windows)
 ```
 
 `*.traineddata` files are stored with Git LFS; install Git LFS before cloning if you want the Tesseract OCR option.
