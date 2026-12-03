@@ -8,6 +8,7 @@ const relay = createRelay({
   token, peers,
   store: new Store(process.env.TTS_RELAY_DATA ?? '/data/relay.ndjson'),
   nodeId: process.env.TTS_RELAY_NODE_ID,
+  retentionHours: Number(process.env.TTS_RELAY_RETENTION_HOURS ?? 24),   // initial default; the phone can change it (replicated setting)
 });
 const port = Number(process.env.PORT ?? 47900);
 const host = process.env.TTS_RELAY_HOST ?? '0.0.0.0'; // inside a container; publish only on a private/Tailscale interface

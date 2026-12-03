@@ -151,4 +151,64 @@ final class ModelTests: XCTestCase {
     func testInstalledVoicesIncludeAtLeastOneEnglishVoiceOnThisDevice() {
         XCTAssertFalse(VoiceCatalog.voices(VoiceCatalog.installed()).isEmpty)
     }
+
+    func testAutomaticPrefersSamanthaOrNickyOverRoboticVoicesWhenNothingBetterIsInstalled() {
+        let all = [
+            v("com.apple.ttsbundle.siri_Aaron_en-US_compact", "Aaron", "en-US", 1),
+            v("com.apple.eloquence.en-US.Eddy", "Eddy", "en-US", 1),
+            v("com.apple.speech.synthesis.voice.Fred", "Fred", "en-US", 1),
+            v("com.apple.ttsbundle.siri_Nicky_en-US_compact", "Nicky", "en-US", 1),
+            v("com.apple.voice.compact.en-US.Samantha", "Samantha", "en-US", 1),
+        ]
+        XCTAssertEqual(VoiceCatalog.best(all, deviceLanguage: "en-US")?.name, "Samantha")
+        XCTAssertEqual(VoiceCatalog.best(all.filter { $0.name != "Samantha" }, deviceLanguage: "en-US")?.name, "Nicky")
+        let noPreferred = all.filter { $0.name != "Samantha" && $0.name != "Nicky" }
+        XCTAssertEqual(VoiceCatalog.best(noPreferred, deviceLanguage: "en-US")?.name, "Aaron")     // ordinary beats eloquence and Fred
+        XCTAssertEqual(VoiceCatalog.best(noPreferred.filter { $0.name != "Aaron" }, deviceLanguage: "en-US")?.name, "Eddy")  // robotic only as last resort
+    }
+    func testPremiumStillBeatsPreferredNames() {
+        let all = [v("com.apple.voice.compact.en-US.Samantha", "Samantha", "en-US", 1), v("com.apple.voice.premium.en-US.Zoe", "Zoe", "en-US", 3)]
+        XCTAssertEqual(VoiceCatalog.best(all, deviceLanguage: "en-US")?.name, "Zoe")
+    }
+
+    private func item(_ id: String, _ text: String, source: String = "claude-code", status: String = "open", created: Double = 1_764_720_000_000, handled: Double? = nil) -> Item {
+        let json = #"{"id":"\#(id)","text":"\#(text)","source":"\#(source)","window":null,"expectsReply":false,"createdAt":\#(created),"status":"\#(status)","replies":[]\#(handled.map { ",\"handledAt\":\($0)" } ?? "")}"#
+        return try! JSONDecoder().decode(Item.self, from: Data(json.utf8))
+    }
+    func testItemsSplitIntoUnreadAndReadByStatusAndReadIsNewestHandledFirst() {
+        let all = [item("a", "one"), item("b", "two", status: "done", handled: 1_000), item("c", "three", status: "dismissed", handled: 3_000), item("d", "four", status: "done", handled: 2_000)]
+        XCTAssertEqual(InboxFilter.unread(all).map(\.id), ["a"])
+        XCTAssertEqual(InboxFilter.read(all).map(\.id), ["c", "d", "b"])
+        XCTAssertTrue(all[1].isRead); XCTAssertFalse(all[0].isRead)
+        XCTAssertNil(all[0].handledDate)
+    }
+    func testSearchMatchesTextSourceWindowAndTimeAcrossUnreadAndRead() {
+        let a = item("a", "Deploy finished", source: "claude-code")
+        let b = item("b", "Tests green", source: "build-bot", status: "done", handled: 1_764_720_000_000)
+        let all = [a, b]
+        XCTAssertEqual(InboxFilter.search(all, query: "deploy").map(\.id), ["a"])
+        XCTAssertEqual(InboxFilter.search(all, query: "BUILD").map(\.id), ["b"])             // source, any case
+        XCTAssertEqual(InboxFilter.search(all, query: "  ").count, 2)                          // blank query: everything
+        XCTAssertEqual(InboxFilter.search(all, query: "zzz").count, 0)
+        let when = timeText(a.createdDate)                                                     // the time as shown
+        XCTAssertEqual(InboxFilter.search(all, query: when).count, 2)                          // both share that time
+        XCTAssertEqual(InboxFilter.search(all, query: String(when.prefix(4))).isEmpty, false)
+    }
+    func testTimesAreTwelveHourWithAmPmAndDateOnOtherDays() {
+        var c = DateComponents(); c.year = 2026; c.month = 12; c.day = 3; c.hour = 15; c.minute = 5
+        let afternoon = Calendar.current.date(from: c)!
+        XCTAssertEqual(timeText(afternoon, now: afternoon), "3:05 PM")
+        XCTAssertEqual(timeText(afternoon, now: afternoon.addingTimeInterval(3 * 86_400)), "Dec 3, 3:05 PM")
+        c.hour = 0; c.minute = 7
+        XCTAssertEqual(timeText(Calendar.current.date(from: c)!, now: Calendar.current.date(from: c)!), "12:07 AM")
+        for d in [afternoon, afternoon.addingTimeInterval(86_400 * 5)] { XCTAssertTrue(timeText(d).hasSuffix("AM") || timeText(d).hasSuffix("PM")) }
+    }
+    func testRetentionOptionsAndNearestMatch() {
+        XCTAssertEqual(RetentionOption.allCases.map(\.rawValue), [1, 6, 24, 72, 168])
+        XCTAssertEqual(RetentionOption.allCases.map(\.label), ["1 hour", "6 hours", "1 day", "3 days", "7 days"])
+        XCTAssertEqual(RetentionOption.default, .day)
+        XCTAssertEqual(RetentionOption.nearest(24), .day)
+        XCTAssertEqual(RetentionOption.nearest(5), .sixHours)
+        XCTAssertEqual(RetentionOption.nearest(1000), .week)
+    }
 }

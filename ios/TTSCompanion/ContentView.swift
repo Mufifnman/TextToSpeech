@@ -7,41 +7,76 @@ struct ContentView: View {
     @StateObject private var dictation = Dictation()
     @State private var replying: Item?
     @State private var showSettings = ProcessInfo.processInfo.arguments.contains("-ShowSettings")  // lets tests and screenshots open Settings directly
+    @State private var showRead = false
+    @State private var query = ""
+
+    private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var unread: [Item] { InboxFilter.search(InboxFilter.unread(model.items), query: query) }
+    private var read: [Item] { InboxFilter.search(InboxFilter.read(model.items), query: query) }
 
     var body: some View {
         NavigationStack {
             List {
                 if let e = model.error { Text(e).foregroundStyle(.secondary) }
-                ForEach(model.items) { item in
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack { Text(item.source).font(.caption.bold()); if let w = item.window { Text(w).font(.caption) }
-                                 Spacer(); Text(clockText(item.createdDate)).font(.caption).foregroundStyle(.secondary) }
-                        Text(item.text).lineLimit(6)
-                        HStack {
-                            Button(speaker.speakingId == item.id ? "Stop" : "Read") {
-                                speaker.speakingId == item.id ? speaker.stop()
-                                    : speaker.speak(item.text, id: item.id) { if !item.expectsReply { Task { await model.done(item) } } }
-                            }
-                            if item.expectsReply {
-                                Button { replying = item } label: { Label("Reply requested", systemImage: "arrowshape.turn.up.left.fill") }
-                                    .buttonStyle(.borderedProminent)
-                            } else {
-                                Button { replying = item } label: { Label("Reply", systemImage: "arrowshape.turn.up.left") }
-                            }
-                            Spacer()
-                            Button("Dismiss", role: .destructive) { Task { await model.dismiss(item) } }
-                        }.buttonStyle(.bordered)
-                    }.padding(.vertical, 4)
+                if !searching {
+                    Picker("Show", selection: $showRead) {
+                        Text("Unread (\(InboxFilter.unread(model.items).count))").tag(false)
+                        Text("Read (\(InboxFilter.read(model.items).count))").tag(true)
+                    }.pickerStyle(.segmented).listRowSeparator(.hidden)
+                }
+                if searching {
+                    // A search looks through unread and read together.
+                    Section("Unread (\(unread.count))") { ForEach(unread) { row($0) } }
+                    Section("Read (\(read.count))") { ForEach(read) { row($0) } }
+                } else if showRead {
+                    ForEach(read) { row($0) }
+                } else {
+                    ForEach(unread) { row($0) }
                 }
             }
-            .overlay { if model.items.isEmpty && model.error == nil { Text("Nothing waiting").foregroundStyle(.secondary) } }
+            .overlay { emptyNote }
             .navigationTitle("Inbox")
+            .searchable(text: $query, prompt: "Search text, sender, time")
             .refreshable { await model.refresh() }
             .toolbar { Button("Settings") { showSettings = true } }
             .sheet(item: $replying) { item in ReplySheet(item: item, dictation: dictation) { text in
                 Task { await model.reply(item, text: text) }; replying = nil } }
             .sheet(isPresented: $showSettings) { SettingsView() }
         }
+    }
+
+    @ViewBuilder private var emptyNote: some View {
+        if model.error == nil {
+            if searching && unread.isEmpty && read.isEmpty { Text("No matches").foregroundStyle(.secondary) }
+            else if !searching && !showRead && unread.isEmpty { Text("Nothing waiting").foregroundStyle(.secondary) }
+            else if !searching && showRead && read.isEmpty { Text("Nothing read yet").foregroundStyle(.secondary) }
+        }
+    }
+
+    @ViewBuilder private func row(_ item: Item) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(item.source).font(.caption.bold()); if let w = item.window { Text(w).font(.caption) }
+                Spacer()
+                Text(item.isRead ? "Handled \(timeText(item.handledDate ?? item.createdDate))" : timeText(item.createdDate))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Text(item.text).lineLimit(6).foregroundStyle(item.isRead ? .secondary : .primary)
+            HStack {
+                Button(speaker.speakingId == item.id ? "Stop" : (item.isRead ? "Replay" : "Read")) {
+                    speaker.speakingId == item.id ? speaker.stop()
+                        : speaker.speak(item.text, id: item.id) { if !item.isRead && !item.expectsReply { Task { await model.done(item) } } }
+                }
+                if item.expectsReply && !item.isRead {
+                    Button { replying = item } label: { Label("Needs reply", systemImage: "arrowshape.turn.up.left.fill") }
+                        .buttonStyle(.borderedProminent)
+                } else {
+                    Button { replying = item } label: { Label("Reply", systemImage: "arrowshape.turn.up.left") }
+                }
+                Spacer()
+                if !item.isRead { Button("Dismiss", role: .destructive) { Task { await model.dismiss(item) } } }
+            }.buttonStyle(.bordered)
+        }.padding(.vertical, 4)
     }
 }
 
@@ -72,8 +107,15 @@ struct SettingsView: View {
     @AppStorage(SpeechSettings.voiceKey) private var voiceId = ""
     @AppStorage(SpeechSettings.rateKey) private var speechRate = SpeechSettings.defaultRate
     @StateObject private var preview = Speaker()
-    private let voices = VoiceCatalog.voices(VoiceCatalog.installed())
-    private var autoVoice: VoiceInfo? { VoiceCatalog.best(VoiceCatalog.installed(), deviceLanguage: Locale.preferredLanguages.first ?? "en-US") }
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var installed = VoiceCatalog.installed()
+    private var voices: [VoiceInfo] { VoiceCatalog.voices(installed) }
+    private var hasBetterVoice: Bool { installed.contains { $0.quality >= 2 && !$0.isNovelty } }
+    private var retention: Binding<RetentionOption> {
+        Binding(get: { RetentionOption(rawValue: model.retentionHours) ?? .default },
+                set: { o in Task { await model.setRetention(o) } })
+    }
+    private var autoVoice: VoiceInfo? { VoiceCatalog.best(installed, deviceLanguage: Locale.preferredLanguages.first ?? "en-US") }
 
     private var rowsBinding: Binding<[RelayRow]> {
         Binding(get: { model.rows }, set: { model.rows = $0 })
@@ -94,7 +136,7 @@ struct SettingsView: View {
             }
             Section("Voice") {
                 Picker("Voice", selection: $voiceId) {
-                    Text("Automatic: \(autoVoice?.label ?? "system default")").tag("")
+                    Text("Automatic (\(autoVoice?.name ?? "system default"))").tag("")
                     ForEach(voices, id: \.id) { Text($0.label).tag($0.id) }
                 }
                 VStack(alignment: .leading) {
@@ -106,9 +148,25 @@ struct SettingsView: View {
                         preview.speak("Hello. This is how your notifications will sound.", id: "preview")
                     }
                 }
-                Text("Better voices: iOS Settings > Accessibility > Spoken Content > Voices > English, then download a Premium or Enhanced voice. It shows up here and Automatic picks it.")
+                if !hasBetterVoice {
+                    Button("Download better voices") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                    }
+                }
+                Text("Settings > Accessibility > Spoken Content > Voices > English > download a Premium voice")
                     .font(.caption).foregroundStyle(.secondary)
+                if !hasBetterVoice {
+                    Text("The button opens this app's page in iOS Settings (iOS does not let apps open Spoken Content directly). Go back one level, then follow the path above. When you return here the list and Automatic update by themselves.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
             }
+            Section {
+                Picker("Delete read messages after", selection: retention) {
+                    ForEach(RetentionOption.allCases) { Text($0.label).tag($0) }
+                }
+                Text("Read messages stay in the Read list this long, then are deleted from this phone and from the relay. Unread messages are never deleted.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } header: { Text("Retention") }
             Section("Voice diagnostics") {
                 DisclosureGroup("Voices this phone exposes to apps") {
                     Text(VoiceDiagnostics.report()).font(.system(size: 9, design: .monospaced)).textSelection(.enabled)
@@ -118,6 +176,8 @@ struct SettingsView: View {
             if let e = model.error { Section("Last connection result") { Text(e).font(.caption).textSelection(.enabled) } }
             Section("About") { Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") (build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"))").font(.caption).foregroundStyle(.secondary) }
         }
+        .task { await model.syncRetention() }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { installed = VoiceCatalog.installed() } }
     }
 }
 

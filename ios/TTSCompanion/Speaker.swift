@@ -31,9 +31,22 @@ enum VoiceCatalog {
         String(tag.split(whereSeparator: { $0 == "-" || $0 == "_" }).first ?? "").lowercased()
     }
 
+    /// Names that sound best when no Enhanced or Premium voice is installed, in order.
+    static let preferredNames = ["Samantha", "Nicky"]
+
+    /// Lower is better. 0..n: the preferred names; n+1: ordinary voices; n+2: robotic voices
+    /// (old Mac speech voices and the "eloquence" set) that we only use when nothing else exists.
+    static func tier(_ v: VoiceInfo) -> Int {
+        if let i = preferredNames.firstIndex(of: v.name) { return i }
+        let id = v.id.lowercased()
+        if id.contains("eloquence") || id.hasPrefix("com.apple.speech.synthesis.voice.") { return preferredNames.count + 1 }
+        return preferredNames.count
+    }
+
     static func sorted(_ voices: [VoiceInfo]) -> [VoiceInfo] {
         voices.sorted { a, b in
             if a.quality != b.quality { return a.quality > b.quality }
+            if tier(a) != tier(b) { return tier(a) < tier(b) }
             return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
         }
     }

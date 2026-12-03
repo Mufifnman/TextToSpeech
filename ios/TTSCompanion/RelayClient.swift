@@ -175,19 +175,21 @@ final class RelayClient {
         self.urls = urls; self.token = token; self.session = session
     }
 
-    private func request(_ base: URL, _ path: String, method: String = "GET", body: [String: Any]? = nil) -> URLRequest {
-        var r = URLRequest(url: base.appendingPathComponent(path), timeoutInterval: 8)
+    private func request(_ base: URL, _ path: String, query: [URLQueryItem] = [], method: String = "GET", body: [String: Any]? = nil) -> URLRequest {
+        var target = base.appendingPathComponent(path)
+        if !query.isEmpty, var c = URLComponents(url: target, resolvingAgainstBaseURL: false) { c.queryItems = query; target = c.url ?? target }
+        var r = URLRequest(url: target, timeoutInterval: 8)
         r.httpMethod = method
         r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         if let body { r.setValue("application/json", forHTTPHeaderField: "Content-Type"); r.httpBody = try? JSONSerialization.data(withJSONObject: body) }
         return r
     }
 
-    private func send(_ path: String, method: String = "GET", body: [String: Any]? = nil) async throws -> Data {
+    private func send(_ path: String, query: [URLQueryItem] = [], method: String = "GET", body: [String: Any]? = nil) async throws -> Data {
         var failures: [AddressFailure] = []
         for base in urls {
             do {
-                let (data, resp) = try await session.data(for: request(base, path, method: method, body: body))
+                let (data, resp) = try await session.data(for: request(base, path, query: query, method: method, body: body))
                 if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
                     failures.append(.describe(nil, status: h.statusCode, url: base)); continue
                 }
@@ -197,9 +199,16 @@ final class RelayClient {
         throw RelayFailure(failures: failures)
     }
 
+    /// Unread and read items together (`all=1`); the app splits them by status.
     func items() async throws -> [Item] {
-        try JSONDecoder().decode(ItemList.self, from: try await send("v1/items")).items
+        try JSONDecoder().decode(ItemList.self, from: try await send("v1/items", query: [URLQueryItem(name: "all", value: "1")])).items
     }
+    /// The relay's current retention in hours (a replicated setting).
+    func retentionHours() async throws -> Double? {
+        struct Settings: Decodable { let retentionHours: Double? }
+        return try JSONDecoder().decode(Settings.self, from: try await send("v1/settings")).retentionHours
+    }
+    func setRetention(hours: Int) async throws { _ = try await send("v1/settings", method: "PUT", body: ["retentionHours": hours]) }
     func reply(_ id: String, text: String) async throws { _ = try await send("v1/items/\(id)/reply", method: "POST", body: ["text": text, "by": "iphone"]) }
     func done(_ id: String) async throws { _ = try await send("v1/items/\(id)/done", method: "POST", body: ["by": "iphone"]) }
     func dismiss(_ id: String) async throws { _ = try await send("v1/items/\(id)/dismiss", method: "POST", body: ["by": "iphone"]) }

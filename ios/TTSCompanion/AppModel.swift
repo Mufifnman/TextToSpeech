@@ -6,6 +6,7 @@ final class AppModel: ObservableObject {
     @AppStorage("relayURLs") var relayURLsText = ""      // legacy free-text list; migrated into relayRowsJSON on first launch
     @AppStorage("relayRowsJSON") var relayRowsJSON = ""  // JSON array of RelayRow
     @AppStorage("relayToken") var token = ""
+    @AppStorage("retentionHours") var retentionHours = RetentionOption.default.rawValue
     @Published var items: [Item] = []
     @Published var error: String?
     private var poller: Task<Void, Never>?
@@ -39,6 +40,15 @@ final class AppModel: ObservableObject {
             let detail = (error as? RelayFailure)?.summary ?? error.localizedDescription
             self.error = "Relay unreachable. Retrying.\n" + detail
         }
+    }
+    /// Reads the relay's retention (shared by all devices) so the picker shows the real value.
+    func syncRetention() async {
+        if let h = try? await client?.retentionHours() { retentionHours = RetentionOption.nearest(h).rawValue }
+    }
+    /// Saves the choice on the relay, which applies it for every device and deletes on that schedule.
+    func setRetention(_ option: RetentionOption) async {
+        retentionHours = option.rawValue
+        try? await client?.setRetention(hours: option.rawValue)
     }
     func reply(_ item: Item, text: String) async { try? await client?.reply(item.id, text: text); await refresh() }
     func done(_ item: Item) async { try? await client?.done(item.id); await refresh() }

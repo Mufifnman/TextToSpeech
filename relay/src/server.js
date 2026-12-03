@@ -1,6 +1,6 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
-import { Store } from './store.js';
+import { Store, SETTINGS_ITEM, validRetentionHours } from './store.js';
 
 const MAX_BODY = 1_000_000;
 
@@ -14,9 +14,13 @@ function safeEqual(a, b) {
  * Auth: every call needs `Authorization: Bearer <token>`. Bind to a private interface (LAN/Tailscale) only.
  * Peers: other relay URLs (with the same token). Each instance pulls ops from peers and pushes its own.
  */
-export function createRelay({ token, store = new Store(), peers = [], nodeId = crypto.randomUUID(), syncMs = 2000 }) {
+export function createRelay({ token, store = new Store(), peers = [], nodeId = crypto.randomUUID(), syncMs = 2000,
+  retentionHours = 24, pruneMs = 60_000, now = () => Date.now() }) {
   if (!token || token.length < 16) throw new Error('token must be at least 16 characters');
+  if (!validRetentionHours(retentionHours)) throw new Error('retentionHours must be between 1 and 8760');
   const sse = new Set();
+  const effectiveRetention = () => store.settings().retentionHours ?? retentionHours;
+  const pruneOnce = () => store.prune(now(), effectiveRetention() * 3_600_000, nodeId);
   const peerCursor = new Map(peers.map(p => [p, 0]));
   const peerPushed = new Map(peers.map(p => [p, 0]));
 
@@ -42,7 +46,19 @@ export function createRelay({ token, store = new Store(), peers = [], nodeId = c
       if (parts[0] !== 'v1') return json(res, 404, { error: 'not found' });
       const m = req.method;
 
-      if (m === 'GET' && parts[1] === 'status') return json(res, 200, { nodeId, items: store.items().length, ops: store.ops.size, peers });
+      if (m === 'GET' && parts[1] === 'status')
+        return json(res, 200, { nodeId, items: store.items().length, ops: store.ops.size, peers, retentionHours: effectiveRetention(), defaultRetentionHours: retentionHours });
+
+      if (parts[1] === 'settings' && parts.length === 2) {
+        if (m === 'GET') return json(res, 200, { retentionHours: effectiveRetention() });
+        if (m === 'PUT') {
+          const b = await readBody(req);
+          if (!validRetentionHours(b.retentionHours)) return json(res, 400, { error: 'retentionHours must be a number from 1 to 8760' });
+          store.add([store.newOp(SETTINGS_ITEM, 'setting', { key: 'retentionHours', value: b.retentionHours }, nodeId)]);
+          pruneOnce();
+          return json(res, 200, { retentionHours: effectiveRetention() });
+        }
+      }
 
       if (m === 'GET' && parts[1] === 'items' && parts.length === 2)
         return json(res, 200, { items: store.items({ includeDone: url.searchParams.get('all') === '1' }) });
@@ -52,6 +68,7 @@ export function createRelay({ token, store = new Store(), peers = [], nodeId = c
         if (typeof b.text !== 'string' || !b.text.trim()) return json(res, 400, { error: 'text required' });
         const id = typeof b.id === 'string' && b.id ? b.id : crypto.randomUUID();
         // Idempotent: the same id sent twice (retry, or via both relays) creates one item.
+        if (store.isPruned(id)) return json(res, 200, { id, pruned: true });   // already handled and removed by retention
         const existing = store.items({ includeDone: true }).find(i => i.id === id);
         if (!existing) store.add([store.newOp(id, 'create', {
           text: b.text, source: String(b.source ?? 'unknown'), window: b.window ?? null,
@@ -136,6 +153,9 @@ export function createRelay({ token, store = new Store(), peers = [], nodeId = c
   }
   const timer = peers.length ? setInterval(syncOnce, syncMs) : null;
   timer?.unref();
+  const pruneTimer = pruneMs > 0 ? setInterval(pruneOnce, pruneMs) : null;
+  pruneTimer?.unref();
+  pruneOnce();
 
-  return { server, store, syncOnce, close: () => { clearInterval(timer); for (const r of sse) r.end(); server.close(); } };
+  return { server, store, syncOnce, pruneOnce, close: () => { clearInterval(timer); clearInterval(pruneTimer); for (const r of sse) r.end(); server.close(); } };
 }
