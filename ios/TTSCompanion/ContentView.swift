@@ -68,7 +68,35 @@ struct SettingsView: View {
             Section("Relay addresses (comma separated, first reachable wins)") {
                 TextField("http://spring:47900,http://laptop:47900", text: $model.relayURLsText).textInputAutocapitalization(.never).autocorrectionDisabled()
             }
-            Section("Token") { SecureField("Token", text: $model.token) }
+            Section("Token") { RevealableSecretField("Token", text: $model.token) }
+        }
+    }
+}
+
+/// A secret field that is hidden by default, with an eye button to show or hide it.
+/// Use this for every password/token/secret field.
+struct RevealableSecretField: View {
+    let title: String
+    @Binding var text: String
+    @State private var revealed = false
+
+    init(_ title: String, text: Binding<String>) {
+        self.title = title
+        self._text = text
+    }
+
+    var body: some View {
+        HStack {
+            Group {
+                if revealed { TextField(title, text: $text) } else { SecureField(title, text: $text) }
+            }
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            Button { revealed.toggle() } label: {
+                Image(systemName: revealed ? "eye.slash" : "eye")
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(revealed ? "Hide \(title)" : "Show \(title)")
         }
     }
 }
