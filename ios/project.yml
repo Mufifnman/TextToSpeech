@@ -1,0 +1,31 @@
+name: TTSCompanion
+options:
+  bundleIdPrefix: com.luckyharp
+  deploymentTarget: { iOS: "17.0" }
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    CODE_SIGN_STYLE: Automatic
+    # Set your Apple team id in ios/local.xcconfig (not committed): DEVELOPMENT_TEAM = XXXXXXXXXX
+configFiles: { Debug: local.xcconfig, Release: local.xcconfig }
+targets:
+  TTSCompanion:
+    type: application
+    platform: iOS
+    sources: [TTSCompanion]
+    info:
+      path: TTSCompanion/Info.plist
+      properties:
+        CFBundleDisplayName: TTS Companion
+        UILaunchScreen: {}
+        UIBackgroundModes: [audio]
+        NSMicrophoneUsageDescription: Speak a reply to a notification.
+        NSSpeechRecognitionUsageDescription: Turn your spoken reply into text. Recognition runs on the device when possible.
+        NSLocalNetworkUsageDescription: Connect to your Text to Speech relay on your network.
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: com.luckyharp.ttscompanion } }
+  TTSCompanionTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [TTSCompanionTests]
+    dependencies: [{ target: TTSCompanion }]

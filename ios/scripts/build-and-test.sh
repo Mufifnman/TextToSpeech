@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Build and test the iOS companion on a Mac. Usage:
+#   ios/scripts/build-and-test.sh            # simulator build + unit tests
+#   ios/scripts/build-and-test.sh device     # build, install and launch on a connected iPhone (needs DEVELOPMENT_TEAM in ios/local.xcconfig)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+command -v xcodegen >/dev/null || { echo "Install XcodeGen: brew install xcodegen"; exit 1; }
+[ -f local.xcconfig ] || { echo "// DEVELOPMENT_TEAM = XXXXXXXXXX" > local.xcconfig; echo "Created ios/local.xcconfig (set your team id for device builds)."; }
+xcodegen generate
+if [ "${1:-}" = "device" ]; then
+  xcodebuild -project TTSCompanion.xcodeproj -scheme TTSCompanion -destination 'generic/platform=iOS' -derivedDataPath build -allowProvisioningUpdates build
+  APP=build/Build/Products/Debug-iphoneos/TTSCompanion.app
+  DEV=$(xcrun devicectl list devices 2>/dev/null | awk '/connected/ {print $3; exit}')
+  [ -n "$DEV" ] || { echo "No connected iPhone found (unlock it, trust this Mac)."; exit 1; }
+  xcrun devicectl device install app --device "$DEV" "$APP"
+  xcrun devicectl device process launch --device "$DEV" com.luckyharp.ttscompanion
+else
+  SIM=$(xcrun simctl list devices available | awk -F'[()]' '/iPhone/ {print $2; exit}')
+  xcodebuild -project TTSCompanion.xcodeproj -scheme TTSCompanion -destination "platform=iOS Simulator,id=$SIM" test
+fi
