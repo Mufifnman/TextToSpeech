@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
-# Build and test the iOS companion on a Mac. Usage:
+# Build and test the iOS companion on a Mac (no XcodeGen needed; the Xcode project is checked in). Usage:
 #   ios/scripts/build-and-test.sh            # simulator build + unit tests
 #   ios/scripts/build-and-test.sh device     # build, install and launch on a connected iPhone (needs DEVELOPMENT_TEAM in ios/local.xcconfig)
 set -euo pipefail
 cd "$(dirname "$0")/.."
-command -v xcodegen >/dev/null || { echo "Install XcodeGen: brew install xcodegen"; exit 1; }
 [ -f local.xcconfig ] || { echo "// DEVELOPMENT_TEAM = XXXXXXXXXX" > local.xcconfig; echo "Created ios/local.xcconfig (set your team id for device builds)."; }
-xcodegen generate
 if [ "${1:-}" = "device" ]; then
   xcodebuild -project TTSCompanion.xcodeproj -scheme TTSCompanion -destination 'generic/platform=iOS' -derivedDataPath build -allowProvisioningUpdates build
   APP=build/Build/Products/Debug-iphoneos/TTSCompanion.app
@@ -15,6 +13,7 @@ if [ "${1:-}" = "device" ]; then
   xcrun devicectl device install app --device "$DEV" "$APP"
   xcrun devicectl device process launch --device "$DEV" com.luckyharp.ttscompanion
 else
-  SIM=$(xcrun simctl list devices available | awk -F'[()]' '/iPhone/ {print $2; exit}')
-  xcodebuild -project TTSCompanion.xcodeproj -scheme TTSCompanion -destination "platform=iOS Simulator,id=$SIM" test
+  SIM=$(xcrun simctl list devices available | grep -E 'iPhone [0-9]' | tail -1 | grep -oE '[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}')
+  [ -n "$SIM" ] || { echo "No iPhone simulator available."; exit 1; }
+  xcodebuild -project TTSCompanion.xcodeproj -scheme TTSCompanion -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath build test
 fi

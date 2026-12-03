@@ -88,3 +88,4 @@ Thumbs.db
 *.vssscc
 ios/local.xcconfig
 
+ios/build/

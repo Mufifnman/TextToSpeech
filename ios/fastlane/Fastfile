@@ -5,7 +5,6 @@
 #   MATCH_REPOSITORY         "org/repo" of the private certificates repo (git storage)
 #   MATCH_PASSWORD           match encryption passphrase
 #   APPSTORE_KEY_ID, APPSTORE_ISSUER_ID, APPSTORE_P8   App Store Connect API key (optional here)
-# Run `xcodegen generate` in ios/ first so TTSCompanion.xcodeproj exists.
 
 bundle_id = ENV["IOS_BUNDLE_ID"] || "com.luckyharp.ttscompanion"
 

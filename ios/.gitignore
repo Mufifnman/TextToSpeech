@@ -1,3 +1,4 @@
-TTSCompanion.xcodeproj/
 build/
 local.xcconfig
+*.xcuserstate
+xcuserdata/
