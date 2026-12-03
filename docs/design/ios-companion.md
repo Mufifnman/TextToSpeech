@@ -75,6 +75,20 @@ agent / Windows app --POST /v1/items--> relay A <--sync--> relay B <--POST /v1/i
 
 Run the relay: `cd relay && TTS_RELAY_TOKEN=<16+ chars> node src/main.js`, or `docker build -t tts-relay relay && docker run -d -p 47900:47900 -v tts-relay:/data -e TTS_RELAY_TOKEN=... -e TTS_RELAY_PEERS=http://other-machine:47900 tts-relay`. Send a test: `TTS_RELAY_URL=http://localhost:47900 TTS_RELAY_TOKEN=... relay/bin/tts-send.js --source test --expects-reply "Does this work?"`.
 
+## iOS build pipeline comparison
+
+Kevin's constraints: no CI (personal tool), local builds only, existing Apple team and signing from AR-Visualizer, and he wants to test on his own iPhone soon.
+
+| Option | Simplicity | Reproducible | Device install | TestFlight | Fit |
+|---|---|---|---|---|---|
+| Checked-in `.xcodeproj` + `xcodebuild` + `devicectl` script | High: no extra tools | Good (project file is the source) | Yes, automatic signing with team id in gitignored `local.xcconfig` | Later, via Xcode Organizer or fastlane | **Best now** |
+| XcodeGen (`project.yml`) | Medium: one more tool to install | Excellent, no merge conflicts in the project file | Same as above | Same | Good, but blocked on this Mac by install permissions |
+| fastlane + match (as AR-Visualizer) | Low: Ruby, a certificate repo, secrets | Excellent | Yes, signed .ipa | Yes, best | Overkill for one personal device; adopt when TestFlight is wanted |
+| Swift Package only | High | Good | No: cannot produce an iOS app bundle | No | Only for logic tests (could add for `Model`/`RelayClient` on macOS) |
+| Xcode Cloud | Medium | Good | No (cloud) | Yes | Conflicts with the no-CI rule |
+
+**Recommendation:** use a checked-in Xcode project with a local script (`xcodebuild test` for the simulator, `xcodebuild` + `devicectl` for the phone) now, keep `project.yml` and the fastlane lane files as the later path to TestFlight. This needs no installs, uses the existing team through `local.xcconfig`, and respects the no-CI policy.
+
 ## Options for you (pick when back)
 
 0. **How to get XcodeGen on the Mac.** (a) Run `brew install xcodegen` yourself in a terminal, or download the prebuilt release binary (recommended; one minute, then `ios/scripts/build-and-test.sh` runs). (b) Switch the iOS project to a checked-in `.xcodeproj` and drop XcodeGen. (c) Reuse the AR-Visualizer fastlane approach for signing and TestFlight later.
