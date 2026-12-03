@@ -22,7 +22,12 @@ struct ContentView: View {
                                 speaker.speakingId == item.id ? speaker.stop()
                                     : speaker.speak(item.text, id: item.id) { if !item.expectsReply { Task { await model.done(item) } } }
                             }
-                            if item.expectsReply { Button("Reply") { replying = item } }
+                            if item.expectsReply {
+                                Button { replying = item } label: { Label("Reply requested", systemImage: "arrowshape.turn.up.left.fill") }
+                                    .buttonStyle(.borderedProminent)
+                            } else {
+                                Button { replying = item } label: { Label("Reply", systemImage: "arrowshape.turn.up.left") }
+                            }
                             Spacer()
                             Button("Dismiss", role: .destructive) { Task { await model.dismiss(item) } }
                         }.buttonStyle(.bordered)
@@ -48,6 +53,7 @@ struct ReplySheet: View {
     @State private var denied = false
     var body: some View {
         VStack(spacing: 16) {
+            if item.expectsReply { Text("The sender asked for a reply.").font(.caption.bold()).foregroundStyle(.tint) }
             Text(item.text).lineLimit(4).font(.callout)
             TextEditor(text: $text).frame(minHeight: 100).border(.quaternary)
             Button(dictation.listening ? "Stop listening" : "Hold to talk: tap to start") {
@@ -63,6 +69,11 @@ struct ReplySheet: View {
 
 struct SettingsView: View {
     @EnvironmentObject var model: AppModel
+    @AppStorage(SpeechSettings.voiceKey) private var voiceId = ""
+    @AppStorage(SpeechSettings.rateKey) private var speechRate = SpeechSettings.defaultRate
+    @StateObject private var preview = Speaker()
+    private let voices = VoiceCatalog.voices(VoiceCatalog.installed())
+    private var autoVoice: VoiceInfo? { VoiceCatalog.best(VoiceCatalog.installed(), deviceLanguage: Locale.preferredLanguages.first ?? "en-US") }
 
     private var rowsBinding: Binding<[RelayRow]> {
         Binding(get: { model.rows }, set: { model.rows = $0 })
@@ -80,6 +91,23 @@ struct SettingsView: View {
                 Button { rowsBinding.wrappedValue.append(RelayRow()) } label: { Label("Add address", systemImage: "plus.circle") }
             } header: {
                 HStack { Text("Relay addresses (top to bottom, first reachable wins)"); Spacer(); EditButton().font(.caption) }
+            }
+            Section("Voice") {
+                Picker("Voice", selection: $voiceId) {
+                    Text("Automatic: \(autoVoice?.label ?? "system default")").tag("")
+                    ForEach(voices, id: \.id) { Text($0.label).tag($0.id) }
+                }
+                VStack(alignment: .leading) {
+                    Text("Speed")
+                    Slider(value: $speechRate, in: SpeechSettings.rateRange)
+                }
+                Button(preview.speakingId == "preview" ? "Stop" : "Preview voice") {
+                    if preview.speakingId == "preview" { preview.stop() } else {
+                        preview.speak("Hello. This is how your notifications will sound.", id: "preview")
+                    }
+                }
+                Text("Better voices: iOS Settings > Accessibility > Spoken Content > Voices > English, then download a Premium or Enhanced voice. It shows up here and Automatic picks it.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Token") { RevealableSecretField("Token", text: $model.token) }
             if let e = model.error { Section("Last connection result") { Text(e).font(.caption).textSelection(.enabled) } }

@@ -27,6 +27,13 @@
 - No public internet exposure, no accounts, no push via Apple's servers (the phone polls; background delivery is Priority 2).
 - No reading text from other apps yet.
 
+**Later phase (Kevin, 2026-12-03): optional audio from the PC.** Optional mode/fallback: play the PC app's own synthesized audio via the relay (stream or saved clips). It is a second option, not the primary: the primary stays on-device iOS voices with the voice picker in Settings. Not built yet. Open questions:
+- **Relay audio storage and size:** where clips live on the relay (disk, memory), a size cap per clip and in total, retention and cleanup, and what happens with the two-instance replication (audio blobs are far larger than the operation log).
+- **Which item states carry audio:** every item, only items the PC app already spoke, or only on request from the phone.
+- **Cache:** whether the phone keeps clips for replay and for how long.
+- **Data use:** audio over cellular or Tailscale costs data; maybe Wi-Fi only, or a setting.
+- **Latency:** stream while the PC is still synthesizing, or wait for a finished clip; behaviour when the PC is off (fall back to the on-device voice).
+
 **Open questions for Kevin**: see "Options for you" below.
 
 ## Features chart
@@ -36,13 +43,14 @@
 | Relay server (Node, no dependencies, Docker) | 1 | Built and tested (11 tests) |
 | Two-instance redundancy with convergence | 1 | Built and tested |
 | Post notification from any agent (CLI) | 1 | Built |
-| iPhone inbox list, refresh, dismiss | 1 | Written, not compiled (no Mac reachable) |
-| Read aloud on phone | 1 | Written, not compiled |
-| Voice reply (on-device recognition) | 1 | Written, not compiled |
+| iPhone inbox list, refresh, dismiss | 1 | Built, simulator-tested, installed on Kevin's iPhone |
+| Read aloud on phone (best installed voice, voice picker, speed, preview) | 1 | Built, simulator-tested, installed on Kevin's iPhone |
+| Voice reply (on-device recognition); Reply is available on every item, marked when the sender asked for one | 1 | Built, simulator-tested, installed on Kevin's iPhone |
 | Reply delivered to the calling agent once | 1 | Built and tested (`replies/take` long poll) |
-| iOS build and test pipeline script | 1 | Written, not run |
+| iOS build and test pipeline script (checked-in Xcode project, no XcodeGen needed) | 1 | Run on Kevin's Mac: simulator tests and device install |
 | Windows tray app forwards its inbox/reads to the relay | 1 next | Not started (cloud cannot compile the app) |
 | Tray app as embedded relay | 1 next | Not started |
+| Optional mode/fallback: play the PC app's own synthesized audio via the relay (stream or saved clips) | later | Not started; see Later phase above |
 | Announce Notifications on earbuds with spoken reply | 2 | Research below |
 | Background delivery (push or long-lived connection) | 2 | Not started |
 | Read text from other apps (share sheet, Shortcuts, Safari) | 3 | Research below |

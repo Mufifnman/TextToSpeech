@@ -113,4 +113,42 @@ final class ModelTests: XCTestCase {
             XCTAssertNotEqual(e.code, .appTransportSecurityRequiresSecureConnection, "ATS blocked plain http even with NSAllowsArbitraryLoads")
         }
     }
+
+    private func v(_ id: String, _ name: String, _ lang: String, _ q: Int, novelty: Bool = false) -> VoiceInfo {
+        VoiceInfo(id: id, name: name, language: lang, quality: q, isNovelty: novelty)
+    }
+    func testBestVoicePrefersPremiumThenEnhancedThenDefault() {
+        let all = [v("a", "Alex", "en-US", 1), v("b", "Ava", "en-US", 3), v("c", "Evan", "en-US", 2), v("d", "Daniel", "en-GB", 3)]
+        XCTAssertEqual(VoiceCatalog.best(all, deviceLanguage: "en-US")?.id, "b")           // premium, exact region wins over en-GB premium
+        XCTAssertEqual(VoiceCatalog.best(Array(all.filter { $0.id != "b" && $0.id != "d" }), deviceLanguage: "en-US")?.id, "c")
+        XCTAssertEqual(VoiceCatalog.best([all[0]], deviceLanguage: "en-US")?.id, "a")
+        XCTAssertNil(VoiceCatalog.best([], deviceLanguage: "en-US"))
+    }
+    func testBestVoiceSkipsNoveltyAndFallsBackToEnglish() {
+        let all = [v("n", "Bad News", "en-US", 3, novelty: true), v("e", "Samantha", "en-US", 1), v("f", "Thomas", "fr-FR", 3)]
+        XCTAssertEqual(VoiceCatalog.best(all, deviceLanguage: "en-US")?.id, "e")
+        XCTAssertEqual(VoiceCatalog.best(all, deviceLanguage: "fr-FR")?.id, "f")            // device language wins when voices exist
+        XCTAssertEqual(VoiceCatalog.best(all, deviceLanguage: "de-DE")?.id, "e")            // no German: English fallback
+    }
+    func testVoiceListIsEnglishOnlyBestFirstWithLabels() {
+        let all = [v("a", "Zoe", "en-US", 1), v("b", "Ava", "en-AU", 3), v("c", "Eddy", "fr-FR", 3), v("d", "Aaron", "en-US", 1)]
+        let list = VoiceCatalog.voices(all)
+        XCTAssertEqual(list.map(\.id), ["b", "d", "a"])
+        XCTAssertEqual(list[0].label, "Ava (Premium, en-AU)")
+        XCTAssertEqual(list[1].qualityLabel, "Default")
+    }
+    func testSavedVoiceIsUsedOnlyWhileInstalled() {
+        let all = [v("a", "Alex", "en-US", 1), v("b", "Ava", "en-US", 3)]
+        XCTAssertEqual(VoiceCatalog.resolve(savedId: "a", all, deviceLanguage: "en-US")?.id, "a")
+        XCTAssertEqual(VoiceCatalog.resolve(savedId: "gone", all, deviceLanguage: "en-US")?.id, "b")
+        XCTAssertEqual(VoiceCatalog.resolve(savedId: "", all, deviceLanguage: "en-US")?.id, "b")
+    }
+    func testSpeechRateIsClamped() {
+        XCTAssertEqual(SpeechSettings.clampedRate(0.0), 0.3)
+        XCTAssertEqual(SpeechSettings.clampedRate(1.0), 0.65)
+        XCTAssertEqual(SpeechSettings.clampedRate(0.5), 0.5)
+    }
+    func testInstalledVoicesIncludeAtLeastOneEnglishVoiceOnThisDevice() {
+        XCTAssertFalse(VoiceCatalog.voices(VoiceCatalog.installed()).isEmpty)
+    }
 }
