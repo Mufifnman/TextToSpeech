@@ -10,7 +10,7 @@ final class AppModel: ObservableObject {
     private var poller: Task<Void, Never>?
 
     var client: RelayClient? {
-        let urls = relayURLsText.split(separator: ",").compactMap { URL(string: $0.trimmingCharacters(in: .whitespaces)) }
+        let urls = RelayAddress.parse(relayURLsText)
         return urls.isEmpty || token.isEmpty ? nil : RelayClient(urls: urls, token: token)
     }
 
@@ -25,7 +25,10 @@ final class AppModel: ObservableObject {
     }
     func refresh() async {
         guard let c = client else { error = "Set the relay address and token in Settings."; return }
-        do { items = try await c.items(); error = nil } catch { self.error = "Relay unreachable. Retrying." }
+        do { items = try await c.items(); error = nil } catch {
+            let detail = (error as? RelayFailure)?.summary ?? error.localizedDescription
+            self.error = "Relay unreachable. Retrying.\n" + detail
+        }
     }
     func reply(_ item: Item, text: String) async { try? await client?.reply(item.id, text: text); await refresh() }
     func done(_ item: Item) async { try? await client?.done(item.id); await refresh() }

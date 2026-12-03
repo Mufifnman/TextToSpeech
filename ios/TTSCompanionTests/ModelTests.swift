@@ -14,4 +14,24 @@ final class ModelTests: XCTestCase {
         let text = clockText(d)
         XCTAssertTrue(text.hasSuffix("AM") || text.hasSuffix("PM"), text)
     }
+
+    func testAddressParsingTrimsSplitsAndAddsScheme() {
+        let urls = RelayAddress.parse(" 192.168.2.80:47900 ,\nhttp://spring:47900;  \t192.168.1.225:47900\n")
+        XCTAssertEqual(urls.map(\.absoluteString), ["http://192.168.2.80:47900", "http://spring:47900", "http://192.168.1.225:47900"])
+        XCTAssertTrue(RelayAddress.parse("  \n ").isEmpty)
+    }
+    func testLocalNetworkHostDetection() {
+        XCTAssertTrue(RelayAddress.isLocalNetworkHost("192.168.1.5"))
+        XCTAssertTrue(RelayAddress.isLocalNetworkHost("spring"))
+        XCTAssertTrue(RelayAddress.isLocalNetworkHost("mac.local"))
+        XCTAssertFalse(RelayAddress.isLocalNetworkHost("example.com"))
+        XCTAssertFalse(RelayAddress.isLocalNetworkHost("100.101.160.33"))
+    }
+    func testFailureMessagesNameEachAddress() {
+        let url = URL(string: "http://192.168.2.80:47900")!
+        XCTAssertTrue(AddressFailure.describe(URLError(.timedOut), url: url).line.hasPrefix("http://192.168.2.80:47900: timed out"))
+        XCTAssertTrue(AddressFailure.describe(URLError(.cannotConnectToHost), url: url).reason.contains("refused"))
+        XCTAssertTrue(AddressFailure.describe(URLError(.notConnectedToInternet), url: url).reason.contains("Local Network"))
+        XCTAssertTrue(AddressFailure.describe(nil, status: 401, url: url).reason.contains("bad token"))
+    }
 }

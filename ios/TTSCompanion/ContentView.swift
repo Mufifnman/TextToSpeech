@@ -69,6 +69,7 @@ struct SettingsView: View {
                 TextField("http://spring:47900,http://laptop:47900", text: $model.relayURLsText).textInputAutocapitalization(.never).autocorrectionDisabled()
             }
             Section("Token") { RevealableSecretField("Token", text: $model.token) }
+            if let e = model.error { Section("Last connection result") { Text(e).font(.caption).textSelection(.enabled) } }
         }
     }
 }
