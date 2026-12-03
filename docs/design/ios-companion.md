@@ -71,11 +71,31 @@ agent / Windows app --POST /v1/items--> relay A <--sync--> relay B <--POST /v1/i
 
 ## Pipeline for tonight
 
-`ios/scripts/build-and-test.sh` (simulator build plus unit tests) and `ios/scripts/build-and-test.sh device` (build, install, launch on a connected iPhone). It needs XcodeGen (`brew install xcodegen`) and your Apple team id in `ios/local.xcconfig`. I looked for the "house map" project's iOS setup to copy, but your computer was not connected to this session, so the script follows standard XcodeGen plus devicectl practice. **Untested: nothing here has been compiled.** A Mac-side session should run it first and fix whatever it finds.
+`ios/scripts/build-and-test.sh` (simulator build plus unit tests) and `ios/scripts/build-and-test.sh device` (build, install, launch on a connected iPhone). It needs XcodeGen (`brew install xcodegen`) and your Apple team id in `ios/local.xcconfig`. I looked for the "house map" project's iOS setup to copy, but your computer was not connected to this session, so the script follows standard XcodeGen plus devicectl practice. **Status (2026-12-02 evening):** on the Mac "build-a-bot" the 7 app Swift files type-check against the iOS Simulator SDK with no errors (one Sendable warning in `Speaker.swift`), and the relay's 11 tests pass on Node 25. XcodeGen would not install there (Homebrew source build blocked by a cache permission error), so project generation, signing and the unit tests have **not** run. A checkout is at `/Users/kevin/git/TextToSpeech-ios` on that Mac. The only iOS project found in `~/git` was AR-Visualizer (Unity + fastlane with `match` signing and env-var team id); no project called "house map" exists there, so tell me where it lives if it differs.
 
 Run the relay: `cd relay && TTS_RELAY_TOKEN=<16+ chars> node src/main.js`, or `docker build -t tts-relay relay && docker run -d -p 47900:47900 -v tts-relay:/data -e TTS_RELAY_TOKEN=... -e TTS_RELAY_PEERS=http://other-machine:47900 tts-relay`. Send a test: `TTS_RELAY_URL=http://localhost:47900 TTS_RELAY_TOKEN=... relay/bin/tts-send.js --source test --expects-reply "Does this work?"`.
 
+## iOS build pipeline comparison
+
+Kevin's constraints: no CI (personal tool), local builds only, existing Apple team and signing from AR-Visualizer, and he wants to test on his own iPhone soon.
+
+| Option | Simplicity | Reproducible | Device install | TestFlight | Fit |
+|---|---|---|---|---|---|
+| Checked-in `.xcodeproj` + `xcodebuild` + `devicectl` script | High: no extra tools | Good (project file is the source) | Yes, automatic signing with team id in gitignored `local.xcconfig` | Later, via Xcode Organizer or fastlane | **Best now** |
+| XcodeGen (`project.yml`) | Medium: one more tool to install | Excellent, no merge conflicts in the project file | Same as above | Same | Good, but blocked on this Mac by install permissions |
+| fastlane + match (as AR-Visualizer) | Low: Ruby, a certificate repo, secrets | Excellent | Yes, signed .ipa | Yes, best | Overkill for one personal device; adopt when TestFlight is wanted |
+| Swift Package only | High | Good | No: cannot produce an iOS app bundle | No | Only for logic tests (could add for `Model`/`RelayClient` on macOS) |
+| Self-hosted GitHub Actions runner on build-a-bot (Mac) and Windows | Medium: workflow file plus runner upkeep | Good | Simulator tests yes; device install only if the phone is plugged into that Mac | Possible | Good fit with Kevin's new build machines; keep **manual-trigger only** to respect no-CI, ask before enabling on-PR |
+| Xcode Cloud | Medium | Good | No (cloud) | Yes | Conflicts with the no-CI rule |
+
+**Self-hosted runners.** Kevin is setting up build-a-bot and the Windows PC as GitHub build machines. `.github/workflows/ios-companion.yml` and `relay.yml` are added as `workflow_dispatch` (manual) only, so nothing runs unless he presses Run. Enabling on-PR runs is a decision for him; runners are not registered or changed by this PR.
+
+**Recommendation:** use a checked-in Xcode project with a local script (`xcodebuild test` for the simulator, `xcodebuild` + `devicectl` for the phone) now, keep `project.yml` and the fastlane lane files as the later path to TestFlight. This needs no installs, uses the existing team through `local.xcconfig`, and respects the no-CI policy.
+
 ## Options for you (pick when back)
+
+0. **How to get XcodeGen on the Mac.** (a) Run `brew install xcodegen` yourself in a terminal, or download the prebuilt release binary (recommended; one minute, then `ios/scripts/build-and-test.sh` runs). (b) Switch the iOS project to a checked-in `.xcodeproj` and drop XcodeGen. (c) Reuse the AR-Visualizer fastlane approach for signing and TestFlight later.
+
 
 1. **Redundancy store.** (a) Keep the op-log union merge (recommended: works with one machine off, no extra service). (b) rqlite or Postgres for stronger guarantees, adds a service. (c) Single relay with cold standby.
 2. **Where the server lives by default.** (a) Embedded in the Windows tray app plus the Docker build for the second machine (recommended, matches your note). (b) Docker only, tray app is just a client.
