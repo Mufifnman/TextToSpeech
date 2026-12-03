@@ -111,6 +111,23 @@ struct SettingsView: View {
     @State private var installed = VoiceCatalog.installed()
     private var voices: [VoiceInfo] { VoiceCatalog.voices(installed) }
     private var hasBetterVoice: Bool { installed.contains { $0.quality >= 2 && !$0.isNovelty } }
+    @AppStorage(VoiceSettingsLinks.defaultKey) private var voiceLinkIndex = 0
+    @State private var linkResult: [Int: String] = [:]
+
+    /// Tries the personal-build links in order (the chosen one first); a link that opens counts as success.
+    /// Falls back to the app's own Settings page, the only public link.
+    private func openVoiceDownloads() {
+        let all = VoiceSettingsLinks.candidates
+        let order = VoiceSettingsLinks.tryOrder(chosen: voiceLinkIndex).filter { $0 < all.count }
+        func attempt(_ n: Int) {
+            guard n < order.count else {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                return
+            }
+            UIApplication.shared.open(all[order[n]]) { ok in if !ok { attempt(n + 1) } }
+        }
+        attempt(0)
+    }
     private var retention: Binding<RetentionOption> {
         Binding(get: { RetentionOption(rawValue: model.retentionHours) ?? .default },
                 set: { o in Task { await model.setRetention(o) } })
@@ -149,9 +166,7 @@ struct SettingsView: View {
                     }
                 }
                 if !hasBetterVoice {
-                    Button("Download better voices") {
-                        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-                    }
+                    Button("Download better voices") { openVoiceDownloads() }
                 }
                 Text("Settings > Accessibility > Spoken Content > Voices > English > download a Premium voice")
                     .font(.caption).foregroundStyle(.secondary)
@@ -168,6 +183,22 @@ struct SettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
             } header: { Text("Retention") }
             Section("Voice diagnostics") {
+                DisclosureGroup("Test links to Spoken Content > Voices") {
+                    Text("Tap each link. Tell us which one lands on Spoken Content > Voices, then pick it below as the one the Download button uses first.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    ForEach(Array(VoiceSettingsLinks.PERSONAL_BUILD_ONLY_candidates.enumerated()), id: \.offset) { i, link in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Button("Try link \(i + 1)") {
+                                if let u = URL(string: link) { UIApplication.shared.open(u) { ok in linkResult[i] = ok ? "opened (still check where it landed)" : "iOS refused to open it" } }
+                            }
+                            Text(link).font(.system(size: 10, design: .monospaced)).foregroundStyle(.secondary).textSelection(.enabled)
+                            if let r = linkResult[i] { Text(r).font(.caption2).foregroundStyle(.secondary) }
+                        }
+                    }
+                    Picker("Download button uses link", selection: $voiceLinkIndex) {
+                        ForEach(VoiceSettingsLinks.PERSONAL_BUILD_ONLY_candidates.indices, id: \.self) { Text("Link \($0 + 1)").tag($0) }
+                    }
+                }
                 DisclosureGroup("Voices this phone exposes to apps") {
                     Text(VoiceDiagnostics.report()).font(.system(size: 9, design: .monospaced)).textSelection(.enabled)
                 }

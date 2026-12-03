@@ -211,4 +211,16 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(RetentionOption.nearest(5), .sixHours)
         XCTAssertEqual(RetentionOption.nearest(1000), .week)
     }
+
+    func testVoiceSettingsLinkCandidatesAreValidUniqueAndOrderedChosenFirst() {
+        let all = VoiceSettingsLinks.PERSONAL_BUILD_ONLY_candidates
+        XCTAssertGreaterThanOrEqual(all.count, 5)
+        XCTAssertEqual(Set(all).count, all.count)
+        XCTAssertEqual(VoiceSettingsLinks.candidates.count, all.count, "every candidate must parse as a URL")
+        XCTAssertTrue(all.allSatisfy { $0.hasPrefix("App-Prefs:") || $0.hasPrefix("prefs:") })
+        XCTAssertEqual(VoiceSettingsLinks.tryOrder(chosen: 2).first, 2)
+        XCTAssertEqual(VoiceSettingsLinks.tryOrder(chosen: 2).sorted(), Array(all.indices))
+        XCTAssertEqual(VoiceSettingsLinks.tryOrder(chosen: 99).first, all.count - 1)   // clamped
+        XCTAssertEqual(VoiceSettingsLinks.tryOrder(chosen: -4).first, 0)
+    }
 }

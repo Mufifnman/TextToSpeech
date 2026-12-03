@@ -153,3 +153,32 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         speakingId = nil; onFinish?(); onFinish = nil
     }
 }
+
+/// Links that try to open iOS Settings at Spoken Content > Voices.
+/// PERSONAL_BUILD_ONLY: these are undocumented "App-Prefs:" / "prefs:" links. They change between iOS versions and
+/// App Store review can reject apps that use them. They are fine for a personal sideloaded build, and the public
+/// `openSettingsURLString` (the app's own Settings page) is always the fallback.
+enum VoiceSettingsLinks {
+    static let PERSONAL_BUILD_ONLY_candidates: [String] = [
+        "App-Prefs:ACCESSIBILITY&path=SPEECH_TITLE/VOICES",
+        "App-Prefs:ACCESSIBILITY&path=SPOKEN_CONTENT_TITLE/VOICES",
+        "App-Prefs:root=ACCESSIBILITY&path=SPEECH_TITLE/VOICES",
+        "App-Prefs:root=ACCESSIBILITY&path=SPEECH_TITLE",
+        "App-Prefs:ACCESSIBILITY&path=SPEECH_TITLE",
+        "App-Prefs:root=General&path=ACCESSIBILITY/SPEECH_TITLE",
+        "prefs:root=ACCESSIBILITY&path=SPEECH_TITLE/VOICES",
+        "App-Prefs:ACCESSIBILITY",
+    ]
+    static let defaultKey = "voiceLinkIndex"
+
+    static var candidates: [URL] { PERSONAL_BUILD_ONLY_candidates.compactMap(URL.init(string:)) }
+
+    /// The candidate the main button uses first (chosen in Settings > Voice diagnostics), clamped to the list.
+    static func chosenIndex(_ saved: Int) -> Int { min(max(saved, 0), PERSONAL_BUILD_ONLY_candidates.count - 1) }
+
+    /// Order to try: the chosen link first, then the rest in list order. The caller falls back to the app's own page.
+    static func tryOrder(chosen: Int) -> [Int] {
+        let c = chosenIndex(chosen)
+        return [c] + PERSONAL_BUILD_ONLY_candidates.indices.filter { $0 != c }
+    }
+}
