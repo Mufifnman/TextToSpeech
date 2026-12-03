@@ -18,6 +18,8 @@
 4. Auth is one shared bearer token, relay bound to a private interface (LAN or Tailscale). No public exposure.
 5. Reads use the iOS system voice (AVSpeechSynthesizer) first. Replies use on-device speech recognition when the iPhone supports it. No audio leaves the phone.
 6. Times in the iOS UI are 12-hour with AM/PM.
+7. The four choices under "Options for you" are taken as their recommended option (a) until Kevin says otherwise.
+8. "build a bot or Winnipeg" in the dictation is read as his Macs named build-a-bot and Winnipeg (both are connected devices in this project). They are the likely hosts for the two relay instances and the iOS build machine. Confirm.
 
 **Boundaries and non-goals (proposed)**
 - No Windows or Node code change to the existing app in this PR; the PC side posts to the relay through the `tts-send` CLI for now.
@@ -30,7 +32,7 @@
 
 | Feature | Phase | Status in this PR |
 |---|---|---|
-| Relay server (Node, no dependencies, Docker) | 1 | Built and tested (5 tests) |
+| Relay server (Node, no dependencies, Docker) | 1 | Built and tested (11 tests) |
 | Two-instance redundancy with convergence | 1 | Built and tested |
 | Post notification from any agent (CLI) | 1 | Built |
 | iPhone inbox list, refresh, dismiss | 1 | Written, not compiled (no Mac reachable) |

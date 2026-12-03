@@ -70,3 +70,72 @@ test('store survives restart and ignores a torn last line', async () => {
   const s2 = new Store(f);
   assert.equal(s2.items().length, 1);
 });
+
+test('replies/take long-polls and returns as soon as a reply arrives', async () => {
+  const r = await start();
+  const { id } = await (await post(r, '/v1/items', { text: 'q?', source: 'agent-1' })).json();
+  const pending = post(r, '/v1/replies/take', { source: 'agent-1', waitSeconds: 5 }).then(x => x.json());
+  setTimeout(() => post(r, `/v1/items/${id}/reply`, { text: 'later', by: 'iphone' }), 300);
+  const got = await pending;
+  assert.deepEqual(got.replies.map(x => x.text), ['later']);
+  r.close();
+});
+
+test('replies are only delivered to the source that asked', async () => {
+  const r = await start();
+  const { id } = await (await post(r, '/v1/items', { text: 'q?', source: 'agent-1' })).json();
+  await post(r, `/v1/items/${id}/reply`, { text: 'x' });
+  assert.equal((await (await post(r, '/v1/replies/take', { source: 'agent-2' })).json()).replies.length, 0);
+  assert.equal((await (await post(r, '/v1/replies/take', { source: 'agent-1' })).json()).replies.length, 1);
+  r.close();
+});
+
+test('rejects bad input: empty text, unknown item, oversized body, bad json', async () => {
+  const r = await start();
+  assert.equal((await post(r, '/v1/items', { text: '  ' })).status, 400);
+  assert.equal((await post(r, '/v1/items/nope/done', {})).status, 404);
+  assert.equal((await fetch(r.url + '/v1/items', { method: 'POST', headers: H, body: '{bad' })).status, 400);
+  assert.equal((await fetch(r.url + '/v1/items', { method: 'POST', headers: H, body: 'x'.repeat(1_100_000) }).catch(() => ({ status: 413 }))).status, 413);
+  r.close();
+});
+
+test('dismiss removes an item for everyone and a late reply to a dismissed item is still recorded once', async () => {
+  const a = await start({ nodeId: 'A' }); const b = await start({ nodeId: 'B' });
+  const a2 = createRelay({ token: TOKEN, nodeId: 'A', store: a.store, peers: [b.url], syncMs: 50 });
+  const b2 = createRelay({ token: TOKEN, nodeId: 'B', store: b.store, peers: [a.url], syncMs: 50 });
+  const { id } = await (await post(a, '/v1/items', { text: 'hi', source: 's' })).json();
+  await a2.syncOnce(); await b2.syncOnce();
+  await post(a, `/v1/items/${id}/dismiss`, { by: 'pc' });
+  await post(b, `/v1/items/${id}/reply`, { text: 'ok', by: 'iphone' });   // concurrent with the dismiss
+  for (let i = 0; i < 3; i++) { await a2.syncOnce(); await b2.syncOnce(); }
+  for (const r of [a, b]) {
+    assert.equal((await get(r, '/v1/items')).items.length, 0);
+    const all = (await get(r, '/v1/items?all=1')).items;
+    assert.equal(all[0].replies.length, 1);
+  }
+  [a, b, a2, b2].forEach(r => r.close());
+});
+
+test('a peer that is down does not break the other; it catches up when back', async () => {
+  const a = await start({ nodeId: 'A' });
+  const b = await start({ nodeId: 'B' });
+  const a2 = createRelay({ token: TOKEN, nodeId: 'A', store: a.store, peers: ['http://127.0.0.1:1'], syncMs: 50 }); // dead peer
+  await post(a, '/v1/items', { text: 'while b is away', source: 's' });
+  await a2.syncOnce();                                              // must not throw
+  assert.equal((await get(a, '/v1/items')).items.length, 1);
+  const a3 = createRelay({ token: TOKEN, nodeId: 'A', store: a.store, peers: [b.url], syncMs: 50 });
+  await a3.syncOnce();
+  assert.equal((await get(b, '/v1/items')).items.length, 1);
+  [a, b, a2, a3].forEach(r => r.close());
+});
+
+test('SSE announces new ops', async () => {
+  const r = await start();
+  const res = await fetch(r.url + '/v1/events', { headers: H });
+  const reader = res.body.getReader();
+  await post(r, '/v1/items', { text: 'ping', source: 's' });
+  let buf = ''; const dec = new TextDecoder();
+  while (!buf.includes('event: ops')) { const { value } = await reader.read(); buf += dec.decode(value); }
+  assert.match(buf, /ping/);
+  await reader.cancel(); r.close();
+});
