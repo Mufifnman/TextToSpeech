@@ -1,0 +1,11 @@
+# Manual only (no CI policy): run it from the Actions tab on the self-hosted Mac runner.
+name: iOS companion (manual)
+on: workflow_dispatch
+jobs:
+  simulator-tests:
+    runs-on: [self-hosted, macOS]
+    steps:
+      - uses: actions/checkout@v4
+        with: { lfs: false }
+      - name: Build and test on the simulator
+        run: ios/scripts/build-and-test.sh

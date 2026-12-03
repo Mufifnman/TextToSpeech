@@ -1,0 +1,11 @@
+# Manual only (no CI policy): relay server tests, Node only.
+name: Relay tests (manual)
+on: workflow_dispatch
+jobs:
+  test:
+    runs-on: [self-hosted]
+    steps:
+      - uses: actions/checkout@v4
+        with: { lfs: false }
+      - run: node --test
+        working-directory: relay

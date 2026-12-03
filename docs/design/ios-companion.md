@@ -85,7 +85,10 @@ Kevin's constraints: no CI (personal tool), local builds only, existing Apple te
 | XcodeGen (`project.yml`) | Medium: one more tool to install | Excellent, no merge conflicts in the project file | Same as above | Same | Good, but blocked on this Mac by install permissions |
 | fastlane + match (as AR-Visualizer) | Low: Ruby, a certificate repo, secrets | Excellent | Yes, signed .ipa | Yes, best | Overkill for one personal device; adopt when TestFlight is wanted |
 | Swift Package only | High | Good | No: cannot produce an iOS app bundle | No | Only for logic tests (could add for `Model`/`RelayClient` on macOS) |
+| Self-hosted GitHub Actions runner on build-a-bot (Mac) and Windows | Medium: workflow file plus runner upkeep | Good | Simulator tests yes; device install only if the phone is plugged into that Mac | Possible | Good fit with Kevin's new build machines; keep **manual-trigger only** to respect no-CI, ask before enabling on-PR |
 | Xcode Cloud | Medium | Good | No (cloud) | Yes | Conflicts with the no-CI rule |
+
+**Self-hosted runners.** Kevin is setting up build-a-bot and the Windows PC as GitHub build machines. `.github/workflows/ios-companion.yml` and `relay.yml` are added as `workflow_dispatch` (manual) only, so nothing runs unless he presses Run. Enabling on-PR runs is a decision for him; runners are not registered or changed by this PR.
 
 **Recommendation:** use a checked-in Xcode project with a local script (`xcodebuild test` for the simulator, `xcodebuild` + `devicectl` for the phone) now, keep `project.yml` and the fastlane lane files as the later path to TestFlight. This needs no installs, uses the existing team through `local.xcconfig`, and respects the no-CI policy.
 
