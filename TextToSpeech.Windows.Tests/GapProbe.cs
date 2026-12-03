@@ -12,6 +12,7 @@ namespace TextToSpeech.Windows.Tests;
 // look-ahead statistics (how often audio was ready in time, how many guesses were used or wasted).
 // Compare before and after a change, and with "ChunkLongSentences": false in settings.json to see what chunking buys.
 // Run: dotnet test --filter "FullyQualifiedName~GapProbe" --logger "console;verbosity=detailed"
+[Collection(ProcessPriorityCollection.Name)]
 public class GapProbe
 {
     private readonly ITestOutputHelper output;

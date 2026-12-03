@@ -261,11 +261,29 @@ namespace TextToSpeech.Speech
         {
             lock (modelGate)
             {
+                // Efficiency Mode (idle priority plus EcoQoS on the slow cores) made each Kokoro sentence take about
+                // twice as long on Kevin's laptop: a late first word and gaps while look-ahead fell behind. Undo it right
+                // before the work, every time, since whatever applied it can apply it again. See SpeechPriority.
+                if (SpeechPriority.EnsureFullSpeed()) LogLeftEfficiencyMode();
                 var tts = Load(dir);
                 var audio = tts.Generate(text, speed, sid);
                 try { return (audio.Samples, audio.SampleRate); }
                 finally { audio.Dispose(); }
             }
+        }
+
+        private long? lastEfficiencyLog;
+        private int efficiencyUndone;
+
+        /// <summary>At most one line every ten minutes, with how often it was undone since, so a tool that keeps re-applying it shows up without flooding the log.</summary>
+        private void LogLeftEfficiencyMode()
+        {
+            efficiencyUndone++;
+            long now = Environment.TickCount64;
+            if (lastEfficiencyLog is long last && now - last < 10 * 60 * 1000) return;
+            AppLog.Info($"Efficiency Mode was on; turned it off for speech ({efficiencyUndone} time(s) since the last note)");
+            lastEfficiencyLog = now;
+            efficiencyUndone = 0;
         }
 
         /// <summary>Keeps one model in memory; switching voices in another folder reloads.</summary>
