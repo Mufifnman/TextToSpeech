@@ -1,0 +1,5 @@
+build/
+local.xcconfig
+*.xcuserstate
+xcuserdata/
+build-sim/

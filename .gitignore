@@ -86,3 +86,6 @@ Thumbs.db
 *.log
 *.vspscc
 *.vssscc
+ios/local.xcconfig
+
+ios/build/
