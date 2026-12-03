@@ -77,37 +77,14 @@ final class ModelTests: XCTestCase {
         XCTAssertNil(RelayRow(host: "host", port: "70000").url)
     }
 
-    func testSecretViewWrapsAndAcceptsPasteInBothStates() {
-        let long = String(repeating: "abcdef0123456789", count: 8)   // 128 chars: wraps at this width
-        for secure in [true, false] {
-            let v = SecretTextUIView()
-            v.frame = CGRect(x: 0, y: 0, width: 220, height: 100)
-            v.apply(text: "", secure: secure)
-            XCTAssertEqual(v.isSecureTextEntry, secure)
-            XCTAssertEqual(v.autocorrectionType, .no)
-            XCTAssertEqual(v.autocapitalizationType, .none)
-            v.insertText(long)                                     // same path as typing/pasting
-            XCTAssertEqual(v.text, long)
-            let oneLine = (v.font ?? .preferredFont(forTextStyle: .body)).lineHeight
-            XCTAssertGreaterThan(v.sizeThatFits(CGSize(width: 220, height: CGFloat.greatestFiniteMagnitude)).height, oneLine * 3, "wraps (secure: \(secure))")
-            XCTAssertLessThanOrEqual(v.fittingHeight(width: 220), oneLine * 4 + 16 + 0.5)
-            XCTAssertGreaterThanOrEqual(v.fittingHeight(width: 220), oneLine * 2 + 16 - 0.5)
-        }
+    func testSecretMaskShowsLengthButNoCharacters() {
+        let token = "abcDEF0123456789-_xyz" + String(repeating: "Q", count: 40)
+        let dots = SecretMask.dots(for: token)
+        XCTAssertEqual(dots.count, token.count)
+        XCTAssertTrue(dots.allSatisfy { $0 == "\u{2022}" })
+        for ch in Set(token) { XCTAssertFalse(dots.contains(ch), "mask leaks \(ch)") }
+        XCTAssertEqual(SecretMask.dots(for: ""), "")
     }
-    func testSecretViewKeepsTextWhenMaskingToggles() {
-        let v = SecretTextUIView()
-        v.frame = CGRect(x: 0, y: 0, width: 220, height: 100)
-        v.apply(text: "secret-token-123", secure: true)
-        v.apply(text: "secret-token-123", secure: false)
-        XCTAssertEqual(v.text, "secret-token-123")
-        XCTAssertFalse(v.isSecureTextEntry)
-        v.apply(text: "secret-token-123", secure: true)
-        XCTAssertEqual(v.text, "secret-token-123")
-        XCTAssertTrue(v.isSecureTextEntry)
-        let short = SecretTextUIView(); short.frame = v.frame; short.apply(text: "x", secure: true)
-        XCTAssertGreaterThanOrEqual(short.fittingHeight(width: 220), (short.font ?? .preferredFont(forTextStyle: .body)).lineHeight * 2)
-    }
-
     func testTailscaleAddressesAreRecognisedAndNotCalledBlocked() {
         XCTAssertTrue(RelayAddress.isTailscaleHost("100.122.141.60"))
         XCTAssertTrue(RelayAddress.isTailscaleHost("100.64.0.1"))

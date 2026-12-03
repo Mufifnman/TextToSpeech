@@ -6,7 +6,7 @@ struct ContentView: View {
     @StateObject private var speaker = Speaker()
     @StateObject private var dictation = Dictation()
     @State private var replying: Item?
-    @State private var showSettings = false
+    @State private var showSettings = ProcessInfo.processInfo.arguments.contains("-ShowSettings")  // lets tests and screenshots open Settings directly
 
     var body: some View {
         NavigationStack {
@@ -123,86 +123,15 @@ struct RelayRowView: View {
     }
 }
 
-/// UIKit text view used for secrets: wraps over several lines in both states, masks with dots when `secure`,
-/// accepts typing and paste, and never autocorrects or capitalizes.
-final class SecretTextUIView: UITextView {
-    static let minLines = 2, maxLines = 4
-
-    init() {
-        super.init(frame: .zero, textContainer: nil)
-        font = .preferredFont(forTextStyle: .body)
-        adjustsFontForContentSizeCategory = true
-        backgroundColor = .clear
-        textContainerInset = UIEdgeInsets(top: 8, left: 0, bottom: 8, right: 0)
-        textContainer.lineFragmentPadding = 0
-        autocapitalizationType = .none
-        autocorrectionType = .no
-        spellCheckingType = .no
-        smartQuotesType = .no
-        smartDashesType = .no
-        smartInsertDeleteType = .no
-        keyboardType = .asciiCapable
-        isScrollEnabled = true
-    }
-    required init?(coder: NSCoder) { fatalError("not used") }
-
-    /// Keeps the real text; only the masking changes. Preserves the caret across the switch.
-    func apply(text newText: String, secure: Bool) {
-        if text != newText { text = newText }
-        if isSecureTextEntry != secure {
-            let range = selectedRange
-            isSecureTextEntry = secure
-            // UIKit does not redraw an existing text view when masking flips; reassign the text.
-            let current = text ?? ""
-            text = ""
-            text = current
-            selectedRange = range
-        }
-    }
-
-    /// Height for the width, clamped to 2...4 lines.
-    func fittingHeight(width: CGFloat) -> CGFloat {
-        let lineHeight = (font ?? .preferredFont(forTextStyle: .body)).lineHeight
-        let inset = textContainerInset.top + textContainerInset.bottom
-        let low = lineHeight * CGFloat(Self.minLines) + inset
-        let high = lineHeight * CGFloat(Self.maxLines) + inset
-        let content = sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-        return min(max(content, low), high)
-    }
-}
-
-struct SecretTextView: UIViewRepresentable {
-    @Binding var text: String
-    let secure: Bool
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-    func makeUIView(context: Context) -> SecretTextUIView {
-        let v = SecretTextUIView()
-        v.delegate = context.coordinator
-        v.apply(text: text, secure: secure)
-        return v
-    }
-    func updateUIView(_ v: SecretTextUIView, context: Context) {
-        context.coordinator.parent = self
-        v.apply(text: text, secure: secure)
-    }
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: SecretTextUIView, context: Context) -> CGSize? {
-        let width = proposal.width ?? 280
-        return CGSize(width: width, height: uiView.fittingHeight(width: width))
-    }
-
-    final class Coordinator: NSObject, UITextViewDelegate {
-        var parent: SecretTextView
-        init(_ parent: SecretTextView) { self.parent = parent }
-        func textViewDidChange(_ textView: UITextView) {
-            if parent.text != textView.text { parent.text = textView.text }
-        }
-    }
+/// Dots for a hidden secret: one per character, so the length is visible and no character of the secret is.
+enum SecretMask {
+    static func dots(for secret: String) -> String { String(repeating: "\u{2022}", count: secret.count) }
 }
 
 /// A secret field that is hidden by default, with an eye button to show or hide it.
-/// Both states wrap over 2-4 lines (dots when hidden, plain text when shown), so the whole length is visible.
-/// Use this for every password/token/secret field.
+/// Hidden: a real SecureField (iOS masks it) with a wrapped line of dots under it showing the length.
+/// Shown: a text field wrapping over 2-4 lines so the whole value is visible.
+/// Never shows the secret while hidden. Use this for every password/token/secret field.
 struct RevealableSecretField: View {
     let title: String
     @Binding var text: String
@@ -214,19 +143,28 @@ struct RevealableSecretField: View {
     }
 
     var body: some View {
-        HStack(alignment: .top) {
-            ZStack(alignment: .topLeading) {
-                SecretTextView(text: $text, secure: !revealed)
-                if text.isEmpty {
-                    Text(title).foregroundStyle(.tertiary).padding(.top, 8).allowsHitTesting(false)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .top) {
+                Group {
+                    if revealed {
+                        TextField(title, text: $text, axis: .vertical).lineLimit(2...4)
+                    } else {
+                        SecureField(title, text: $text)
+                    }
                 }
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                Button { revealed.toggle() } label: {
+                    Image(systemName: revealed ? "eye.slash" : "eye")
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(revealed ? "Hide \(title)" : "Show \(title)")
             }
-            Button { revealed.toggle() } label: {
-                Image(systemName: revealed ? "eye.slash" : "eye")
+            if !revealed && !text.isEmpty {
+                Text(SecretMask.dots(for: text))
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .lineLimit(4).accessibilityHidden(true)
             }
-            .buttonStyle(.borderless)
-            .padding(.top, 8)
-            .accessibilityLabel(revealed ? "Hide \(title)" : "Show \(title)")
         }
     }
 }
