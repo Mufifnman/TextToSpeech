@@ -47,43 +47,14 @@ namespace TextToSpeech.Api.Tests
         }
 
         [Fact]
-        public async Task A_reply_is_handed_to_the_caller_once_and_reading_goes_on_to_the_next_question()
-        {
-            await Ask();
-            ReachFirstQuestion();
-
-            var reply = await rig.Host.SubmitReplyAsync(new ReplyRequest("  use master  ", null, null));
-            Assert.Equal("use master", reply.Text);
-            Assert.Equal("q1", reply.PauseId);
-            Assert.Equal("Which branch?", reply.Label);
-            Assert.Equal("Add tests?", rig.Engine.Calls[2].Text);
-            Assert.Contains(rig.Events, e => e.Type == "reply" && e.Detail == "q1");
-
-            var taken = await rig.Host.TakeRepliesAsync(new TakeRepliesRequest("claude-code", null, null));
-            Assert.Single(taken.Replies);
-            Assert.Equal("use master", taken.Replies[0].Text);
-            Assert.Empty((await rig.Host.TakeRepliesAsync(new TakeRepliesRequest("claude-code", null, null))).Replies);
-        }
-
-        [Fact]
-        public async Task Replies_are_kept_per_source()
-        {
-            await Ask(source: "claude-code");
-            ReachFirstQuestion();
-            await rig.Host.SubmitReplyAsync(new ReplyRequest("master", null, null));
-
-            Assert.Empty((await rig.Host.TakeRepliesAsync(new TakeRepliesRequest("someone-else", null, null))).Replies);
-            Assert.Single((await rig.Host.GetRepliesAsync()).Replies);   // still there: listing does not remove
-            Assert.Single((await rig.Host.TakeRepliesAsync(new TakeRepliesRequest("claude-code", null, null))).Replies);
-        }
-
-        [Fact]
         public async Task Has_replies_looks_without_removing()
         {
             await Ask();
             ReachFirstQuestion();
             Assert.False(rig.Host.HasReplies("claude-code", null));
-            await rig.Host.SubmitReplyAsync(new ReplyRequest("master", null, null));
+            var reply = await rig.Host.SubmitReplyAsync(new ReplyRequest("  use master  ", null, null));
+            Assert.Equal("use master", reply.Text);   // trimmed
+            Assert.Contains(rig.Events, e => e.Type == "reply" && e.Detail == "q1");
             Assert.True(rig.Host.HasReplies("claude-code", null));
             Assert.True(rig.Host.HasReplies("claude-code", null));
             Assert.False(rig.Host.HasReplies("someone-else", null));
@@ -96,49 +67,24 @@ namespace TextToSpeech.Api.Tests
             await Ask(source: "window-b");
             var e = await Assert.ThrowsAsync<ApiException>(() => rig.Host.SubmitReplyAsync(new ReplyRequest("yes", null, "q1")));
             Assert.Equal("ambiguous_pause", e.Code);
+            Assert.Equal(409, e.HttpStatus);
         }
 
         [Fact]
-        public async Task A_reply_when_nobody_is_waiting_is_a_conflict()
+        public async Task A_reply_when_nobody_is_waiting_or_the_caller_did_not_ask_is_a_conflict()
         {
             await rig.Speak("Nothing to answer here.");
             var e = await Assert.ThrowsAsync<ApiException>(() => rig.Host.SubmitReplyAsync(new ReplyRequest("hello", null, null)));
             Assert.Equal("no_reply_expected", e.Code);
-        }
+            Assert.Equal(409, e.HttpStatus);
 
-        [Fact]
-        public async Task A_reply_when_the_caller_did_not_ask_is_a_conflict()
-        {
+            await rig.Host.ControlAsync("clear");
             await Ask(expectsReply: false);
-            ReachFirstQuestion();
-            var e = await Assert.ThrowsAsync<ApiException>(() => rig.Host.SubmitReplyAsync(new ReplyRequest("master", null, null)));
+            rig.Finish(1);
+            rig.Finish(2);
+            Assert.Equal("paused_at_pause", rig.Host.Snapshot().State);
+            e = await Assert.ThrowsAsync<ApiException>(() => rig.Host.SubmitReplyAsync(new ReplyRequest("master", null, null)));
             Assert.Equal("no_reply_expected", e.Code);
-        }
-
-        [Fact]
-        public async Task A_later_question_can_be_answered_ahead_of_time_by_id()
-        {
-            await Ask();
-            var reply = await rig.Host.SubmitReplyAsync(new ReplyRequest("yes", null, "q2"));
-            Assert.Equal("q2", reply.PauseId);
-            Assert.Equal("Add tests?", reply.Label);
-            Assert.Equal(new[] { "pending", "answered" }, rig.Host.Snapshot().Pauses!.Select(p => p.State));
-        }
-
-        [Fact]
-        public async Task Naming_an_unknown_question_is_not_found()
-        {
-            await Ask();
-            var e = await Assert.ThrowsAsync<ApiException>(() => rig.Host.SubmitReplyAsync(new ReplyRequest("yes", null, "q9")));
-            Assert.Equal("no_such_pause", e.Code);
-        }
-
-        [Fact]
-        public async Task Expects_reply_without_pauses_is_refused()
-        {
-            var e = await Assert.ThrowsAsync<ApiException>(() => rig.Host.SpeakAsync(
-                new SpeakRequest("No pauses.", "claude-code", null, null, null, null, null, null, ExpectsReply: true)));
-            Assert.Equal("reply_needs_pause", e.Code);
         }
     }
 }

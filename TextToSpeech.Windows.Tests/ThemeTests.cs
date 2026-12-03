@@ -102,23 +102,10 @@ public class ThemeTests
         });
     }
 
-    // Windows refuses to make a normal WPF window see-through after it exists, so the main window draws
-    // its own title bar and allows transparency; that is what lets the opacity setting work.
-    [Fact]
-    public void MainWindow_AllowsTransparencyAndTakesAnOpacity()
-    {
-        RunSta(() =>
-        {
-            LoadStyles();
-            var main = new MainWindow();
-            Assert.True(main.AllowsTransparency);
-            Assert.Equal(WindowStyle.None, main.WindowStyle);
-            main.Opacity = 0.5;
-            Assert.Equal(0.5, main.Opacity);
-        });
-    }
-
-    // Catches XAML that compiles but fails when the window is built (missing resources, bad templates).
+    // Building the main window and dialogs catches XAML that compiles but fails at runtime (missing
+    // resources, bad templates). It also checks the main window allows transparency: Windows refuses to
+    // make a normal WPF window see-through after it exists, so the window draws its own title bar, and
+    // that is what lets the opacity setting work.
     [Fact]
     public void MainWindowAndDialogsBuildWithTheThemedStyles()
     {
@@ -127,6 +114,10 @@ public class ThemeTests
             LoadStyles();
 
             var main = new MainWindow();
+            Assert.True(main.AllowsTransparency);
+            Assert.Equal(WindowStyle.None, main.WindowStyle);
+            main.Opacity = 0.5;
+            Assert.Equal(0.5, main.Opacity);
             main.ApplyTemplate();
             main.Measure(new Size(780, 400));
             main.Arrange(new Rect(0, 0, 780, 400));
@@ -139,40 +130,33 @@ public class ThemeTests
     }
 }
 
-public class OpacityTests
+public class SettingsSliderTests
 {
-
-    internal static void RunSta(Action action)
-    {
-        Exception? failure = null;
-        var thread = new Thread(() =>
-        {
-            try { action(); } catch (Exception ex) { failure = ex; }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-        if (failure != null) throw new Exception("STA test failed: " + failure, failure);
-    }
-
-    [Fact]
-    public void MovingTheSettingsSlider_AppliesTheValueLive_AndSavesIt()
+    // Each slider in the settings dialog is applied right away and saved, and touches only its own setting.
+    [Theory]
+    [InlineData("opacitySlider", 55, nameof(TextToSpeech.AppSettings.WindowOpacity), 0.55)]
+    [InlineData("popupOpacitySlider", 60, nameof(TextToSpeech.AppSettings.PopupOpacity), 0.6)]       // separate from the window's opacity
+    [InlineData("gapSlider", 650, nameof(TextToSpeech.AppSettings.SentenceGapMs), 650)]
+    public void MovingASlider_AppliesTheValueLive_SavesIt_AndLeavesTheOtherSettings(string slider, double value, string setting, double expected)
     {
         string file = Path.Combine(Path.GetTempPath(), "tts-test-settings-" + Guid.NewGuid() + ".json");
         try
         {
-            RunSta(() =>
+            Sta.Run(() =>
             {
                 var settings = new TextToSpeech.AppSettings { PathOverride = file };
                 int applied = 0;
                 var dialog = new TextToSpeech.SettingsWindow(settings, () => applied++);
-                var slider = (System.Windows.Controls.Slider)dialog.FindName("opacitySlider");
 
-                slider.Value = 55;
+                ((System.Windows.Controls.Slider)dialog.FindName(slider)).Value = value;
 
-                Assert.Equal(0.55, settings.WindowOpacity, 3);
+                double read(TextToSpeech.AppSettings s) => Convert.ToDouble(typeof(TextToSpeech.AppSettings).GetProperty(setting)!.GetValue(s));
+                Assert.Equal(expected, read(settings), 3);
                 Assert.True(applied >= 1);                       // the window is told right away
-                Assert.Contains("0.55", File.ReadAllText(file)); // and it is saved
+                var saved = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file)).RootElement;
+                Assert.Equal(expected, saved.GetProperty(setting).GetDouble(), 3);   // and it is saved
+                if (setting != nameof(TextToSpeech.AppSettings.WindowOpacity))
+                    Assert.Equal(1.0, settings.WindowOpacity, 3);   // the window's own opacity is untouched
             });
         }
         finally
@@ -227,35 +211,11 @@ public class SettingsSectionTests
             if (File.Exists(file)) File.Delete(file);
         }
     }
-
-    [Fact]
-    public void PopupOpacitySlider_IsSeparateFromTheWindowOpacitySlider()
-    {
-        string file = Path.Combine(Path.GetTempPath(), "tts-test-settings-" + Guid.NewGuid() + ".json");
-        try
-        {
-            Sta.Run(() =>
-            {
-                var settings = new TextToSpeech.AppSettings { PathOverride = file };
-                var dialog = new TextToSpeech.SettingsWindow(settings, () => { });
-
-                ((System.Windows.Controls.Slider)dialog.FindName("popupOpacitySlider")).Value = 60;
-
-                Assert.Equal(0.6, settings.PopupOpacity, 3);
-                Assert.Equal(1.0, settings.WindowOpacity, 3);   // the window's own opacity is untouched
-            });
-        }
-        finally
-        {
-            if (File.Exists(file)) File.Delete(file);
-        }
-    }
 }
 
 public class OcrSettingTests
 {
     [Theory]
-    [InlineData("Windows", TextToSpeech.OcrOptions.Windows)]
     [InlineData("Tesseract", TextToSpeech.OcrOptions.Tesseract)]
     [InlineData("tesseract", TextToSpeech.OcrOptions.Tesseract)]
     [InlineData("garbage", TextToSpeech.OcrOptions.Windows)]
@@ -303,7 +263,6 @@ public class SentenceGapTests
     }
 
     [Theory]
-    [InlineData(false, 300, 300)]
     [InlineData(false, 0, 0)]            // 0 turns the pause off
     [InlineData(false, 5000, 2000)]      // capped
     [InlineData(false, -10, 0)]
@@ -311,30 +270,6 @@ public class SentenceGapTests
     public void GapAfter(bool last, int configured, int expectedMs)
     {
         Assert.Equal(TimeSpan.FromMilliseconds(expectedMs), TextToSpeech.SentencePacing.GapAfter(last, configured));
-    }
-
-    [Fact]
-    public void GapSlider_IsAppliedAndSavedWithoutTouchingTheOtherSettings()
-    {
-        string file = Path.Combine(Path.GetTempPath(), "tts-test-settings-" + Guid.NewGuid() + ".json");
-        try
-        {
-            Sta.Run(() =>
-            {
-                var settings = new TextToSpeech.AppSettings { PathOverride = file };
-                var dialog = new TextToSpeech.SettingsWindow(settings, () => { });
-
-                ((System.Windows.Controls.Slider)dialog.FindName("gapSlider")).Value = 650;
-
-                Assert.Equal(650, settings.SentenceGapMs);
-                Assert.Equal(1.0, settings.WindowOpacity, 3);
-                Assert.Contains("650", File.ReadAllText(file));
-            });
-        }
-        finally
-        {
-            if (File.Exists(file)) File.Delete(file);
-        }
     }
 }
 

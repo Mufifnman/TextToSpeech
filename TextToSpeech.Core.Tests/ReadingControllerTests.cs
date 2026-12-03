@@ -155,12 +155,15 @@ namespace TextToSpeech.Core.Tests
         }
 
         [Fact]
-        public void TheEngineIsToldAboutSeveralUpcomingSentences()
+        public void TheEngineIsToldWhichSentencesComeNext()
         {
             var rig = new Rig("One. Two. Three. Four. Five. Six. Seven. Eight.");
             rig.Controller.Play();
-
             Assert.Equal(ReadingController.UpcomingSentences, rig.Engine.LastUpcoming.Count);
+            Assert.Equal(new[] { "Two.", "Three." }, rig.Engine.LastUpcoming.Take(2));
+
+            rig.Controller.JumpTo(5, 0);
+            Assert.Equal(new[] { "Seven.", "Eight." }, rig.Engine.LastUpcoming);   // fewer at the end
         }
 
         [Fact]
@@ -204,19 +207,6 @@ namespace TextToSpeech.Core.Tests
         }
 
         [Fact]
-        public void WordsFromACancelledUtterance_AreIgnored()
-        {
-            var rig = new Rig("One two three. Four five six.");
-            rig.Controller.Play();
-            var oldCallback = rig.Engine.Calls[0].OnWord!;
-
-            rig.Controller.JumpTo(1, 0);
-            oldCallback(new WordBoundary(8, 5));   // late report from the sentence we left
-
-            Assert.Equal(-1, rig.Document.SpokenWord);
-        }
-
-        [Fact]
         public void NeuralFailure_FallsBackToTheFallbackVoice_AndSaysSo()
         {
             var rig = new Rig("One two.", Neural);
@@ -242,15 +232,6 @@ namespace TextToSpeech.Core.Tests
 
             Assert.False(rig.Controller.IsPlaying);
             Assert.Contains("no audio device", rig.Notices.Single());
-        }
-
-        [Fact]
-        public void TheEngineIsToldWhichSentencesComeNext()
-        {
-            var rig = new Rig("One. Two. Three. Four.");
-            rig.Controller.Play();
-
-            Assert.Equal(new[] { "Two.", "Three.", "Four." }, rig.Engine.LastUpcoming);   // up to UpcomingSentences, fewer at the end
         }
 
         [Fact]

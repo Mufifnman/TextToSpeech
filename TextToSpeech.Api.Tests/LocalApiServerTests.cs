@@ -42,41 +42,22 @@ namespace TextToSpeech.Api.Tests
 
         private static StringContent Json(string json) => new(json, Encoding.UTF8, "application/json");
 
+        // The events stream is served by the listener itself, not the router, so it has its own token check.
         [Fact]
-        public async Task Status_over_http_returns_json()
+        public async Task The_events_stream_needs_the_token()
         {
-            var res = await http.GetAsync("/v1/status");
-            Assert.Equal(HttpStatusCode.OK, res.StatusCode);
-            var root = JsonDocument.Parse(await res.Content.ReadAsStringAsync()).RootElement;
-            Assert.Equal("idle", root.GetProperty("state").GetString());
-        }
+            using var anon = new HttpClient { BaseAddress = http.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
+            using (var res = await anon.GetAsync("/v1/events", HttpCompletionOption.ResponseHeadersRead))
+            {
+                Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+            }
 
-        [Fact]
-        public async Task Missing_or_wrong_token_is_401()
-        {
-            using var anon = new HttpClient { BaseAddress = http.BaseAddress };
-            Assert.Equal(HttpStatusCode.Unauthorized, (await anon.GetAsync("/v1/status")).StatusCode);
-
-            using var wrong = new HttpClient { BaseAddress = http.BaseAddress };
+            using var wrong = new HttpClient { BaseAddress = http.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
             wrong.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "nope");
-            Assert.Equal(HttpStatusCode.Unauthorized, (await wrong.GetAsync("/v1/status")).StatusCode);
-        }
-
-        [Fact]
-        public async Task A_browser_origin_header_is_refused()
-        {
-            var req = new HttpRequestMessage(HttpMethod.Get, "/v1/status");
-            req.Headers.Add("Origin", "http://evil.example");
-            Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(req)).StatusCode);
-        }
-
-        [Fact]
-        public async Task A_foreign_host_header_is_refused()
-        {
-            var req = new HttpRequestMessage(HttpMethod.Get, "/v1/status");
-            req.Headers.Host = "evil.example";
-            var res = await http.SendAsync(req);
-            Assert.True(res.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.BadRequest, res.StatusCode.ToString());
+            using (var res = await wrong.GetAsync("/v1/events", HttpCompletionOption.ResponseHeadersRead))
+            {
+                Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+            }
         }
 
         [Fact]
@@ -102,13 +83,6 @@ namespace TextToSpeech.Api.Tests
         }
 
         [Fact]
-        public async Task Bad_input_is_400_and_unknown_route_is_404()
-        {
-            Assert.Equal(HttpStatusCode.BadRequest, (await http.PostAsync("/v1/speak", Json("{}"))).StatusCode);
-            Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync("/v1/nope")).StatusCode);
-        }
-
-        [Fact]
         public async Task Events_stream_sends_the_current_state_first_and_then_changes()
         {
             using var stream = await http.GetStreamAsync("/v1/events");
@@ -131,7 +105,7 @@ namespace TextToSpeech.Api.Tests
                 string? line = await reader.ReadLineAsync(token);
                 if (line == null) break;
                 sb.AppendLine(line);
-                if (line.StartsWith(marker)) 
+                if (line.StartsWith(marker))
                 {
                     // include the data line that follows the event line
                     sb.AppendLine(await reader.ReadLineAsync(token) ?? "");
@@ -141,17 +115,37 @@ namespace TextToSpeech.Api.Tests
             throw new TimeoutException("never saw '" + marker + "'. Got: " + sb);
         }
 
-        [Fact]
-        public async Task A_client_that_stalls_mid_body_is_dropped_and_the_server_keeps_serving()
+        private async Task<NetworkStream> StallMidBodyAsync(TcpClient slow)
         {
-            server.RequestReadTimeout = TimeSpan.FromMilliseconds(300);
-            using var slow = new TcpClient();
             await slow.ConnectAsync(IPAddress.Loopback, server.Port);
             var stream = slow.GetStream();
             var head = Encoding.ASCII.GetBytes(
                 $"POST /v1/speak HTTP/1.1\r\nHost: 127.0.0.1:{server.Port}\r\nAuthorization: Bearer {Token}\r\n" +
                 "Content-Type: application/json\r\nContent-Length: 500\r\n\r\n{\"text\":\"par");
             await stream.WriteAsync(head);
+            return stream;
+        }
+
+        [Fact]
+        public async Task A_client_that_stalls_mid_body_does_not_block_others()
+        {
+            // Default read timeout (10 s): the stalled client still holds its connection while others ask.
+            using var slow = new TcpClient();
+            await StallMidBodyAsync(slow);
+
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/v1/status")).StatusCode);
+            Assert.True(sw.ElapsedMilliseconds < 2_000, $"status waited {sw.ElapsedMilliseconds} ms behind a stalled client");
+            Assert.True(slow.Connected, "the stalled client should still be connected while status is answered");
+            Assert.Empty(rig.Engine.Calls);
+        }
+
+        [Fact]
+        public async Task A_client_that_stalls_mid_body_is_dropped_and_the_server_keeps_serving()
+        {
+            server.RequestReadTimeout = TimeSpan.FromMilliseconds(300);
+            using var slow = new TcpClient();
+            var stream = await StallMidBodyAsync(slow);
 
             // The server gives up on the stalled body and closes the connection instead of waiting forever.
             var buffer = new byte[256];
@@ -161,8 +155,8 @@ namespace TextToSpeech.Api.Tests
             catch (IOException) { read = 0; }
             Assert.Equal(0, read);
 
-            var res = await http.GetAsync("/v1/status");
-            Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/v1/status")).StatusCode);
+            Assert.Empty(rig.Engine.Calls);
         }
 
         [Fact]

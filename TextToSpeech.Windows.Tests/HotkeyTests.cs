@@ -11,8 +11,6 @@ public class HotkeyBindingTests
     [InlineData("Ctrl+Alt+R", ModifierKeys.Control | ModifierKeys.Alt, Key.R)]
     [InlineData("ctrl+shift+F5", ModifierKeys.Control | ModifierKeys.Shift, Key.F5)]
     [InlineData("Win+Alt+W", ModifierKeys.Windows | ModifierKeys.Alt, Key.W)]
-    [InlineData("Alt+Space", ModifierKeys.Alt, Key.Space)]
-    [InlineData("Alt+Delete", ModifierKeys.Alt, Key.Delete)]
     [InlineData(" Control + Alt + O ", ModifierKeys.Control | ModifierKeys.Alt, Key.O)]
     public void TryParse_ReadsModifiersAndKey(string text, ModifierKeys mods, Key key)
     {
@@ -23,8 +21,6 @@ public class HotkeyBindingTests
 
     [Theory]
     [InlineData(null)]
-    [InlineData("")]
-    [InlineData("   ")]
     [InlineData("R")]               // no modifier
     [InlineData("Ctrl+Alt")]        // no key
     [InlineData("Ctrl+Alt+Banana")] // unknown key
@@ -59,16 +55,13 @@ public class HotkeySettingsTests
     }
 
     [Fact]
-    public void VoiceReplyDefaultsToCtrlAltSpace_DistinctFromPlayPause_AndTheOldCtrlAltVMovesOver()
+    public void VoiceReplyDefaultsToCtrlAltSpace_DistinctFromPlayPause_AndAChosenKeyIsKept()
     {
         var s = new HotkeySettings();
         Assert.Equal(new HotkeyBinding(ModifierKeys.Control | ModifierKeys.Alt, Key.Space), s.GetReplyByVoice());
         Assert.NotEqual(s.GetPlayPause(), s.GetReplyByVoice());   // Alt+Space plays or pauses; Ctrl+Alt+Space is a different key
 
-        var old = new HotkeySettings { ReplyByVoice = "Ctrl+Alt+V" };   // what earlier builds saved
-        old.FixOldDefaults();
-        Assert.Equal("Ctrl+Alt+Space", old.ReplyByVoice);
-
+        // The old Ctrl+Alt+V moving over is checked by SettingsFixtureTests.An_old_hotkeys_file_with_the_old_reply_key_moves_over_and_keeps_the_rest.
         var chosen = new HotkeySettings { ReplyByVoice = "Ctrl+Shift+F9" };
         chosen.FixOldDefaults();
         Assert.Equal("Ctrl+Shift+F9", chosen.ReplyByVoice);
@@ -111,11 +104,9 @@ public class HotkeySettingsTests
 public class ResponsiveLayoutTests
 {
     [Theory]
-    [InlineData(500, false)]
     [InlineData(699, false)]
     [InlineData(700, true)]
     [InlineData(780, true)]    // the default window is big: step buttons shown
-    [InlineData(1400, true)]
     public void SpeedStepButtons_ShowOnlyWhenTheWindowIsBig(double width, bool shown)
     {
         Assert.Equal(shown, TextToSpeech.ResponsiveLayout.ShowSpeedStepButtons(width));

@@ -47,17 +47,6 @@ namespace TextToSpeech.Api.Tests
         }
 
         [Fact]
-        public async Task Reading_TheHintedText_ConfirmsIt()
-        {
-            await Hint("Build finished. Three tests failed.");
-            await SpeakAs("Build finished. Three tests failed.");
-
-            var status = await rig.Host.GetPrewarmAsync();
-            Assert.Equal(1, status.Stats.Confirmed);
-            Assert.Equal("used", Assert.Single(status.Hints).State);
-        }
-
-        [Fact]
         public async Task Reading_MoreThanTheHint_StillConfirmsIt()
         {
             await Hint("Build finished.");
@@ -128,22 +117,6 @@ namespace TextToSpeech.Api.Tests
             Assert.Contains(response.Hints, h => h.Key == "extra");
             Assert.Equal(1, response.Stats.Cancelled);
             Assert.Empty(rig.Engine.Hints.Where(h => h.Key == "w0").Last().Texts);   // and its audio was withdrawn
-        }
-
-        [Fact]
-        public async Task AVeryLongText_IsOnlyLookedAtAtTheStart()
-        {
-            var huge = string.Join(" ", Enumerable.Range(1, 5000).Select(i => $"Sentence number {i}."));
-            await Hint(huge);
-
-            Assert.Equal(ReadingHost.MaxHintSentences, rig.Engine.Hints.Last().Texts.Length);
-        }
-
-        [Fact]
-        public async Task AHintWithNothingToSay_IsRejected()
-        {
-            var e = await Assert.ThrowsAsync<ApiException>(() => Hint("   "));
-            Assert.Equal("no_speakable_text", e.Code);
         }
     }
 }

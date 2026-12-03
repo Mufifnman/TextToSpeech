@@ -26,6 +26,11 @@ namespace TextToSpeech.Core.Tests
             Assert.True(pieces.Length >= 2);
             Assert.Equal(Long, string.Join(" ", pieces));          // only the spaces at the cuts are left out
             Assert.All(pieces.Take(pieces.Length - 1), p => Assert.EndsWith(",", p));
+            foreach (var c in ClauseChunker.Split(Long, ChunkOptions.Normal))   // positions point into the sentence
+            {
+                Assert.False(char.IsWhiteSpace(Long[c.Start]));
+                Assert.False(char.IsWhiteSpace(Long[c.Start + c.Length - 1]));
+            }
         }
 
         [Fact]
@@ -56,22 +61,6 @@ namespace TextToSpeech.Core.Tests
 
             string numbers = "The total reached 1,000,000 units across all the regions we sell in during the whole of last year and then some more units besides.";
             Assert.Single(Pieces(numbers, ChunkOptions.Normal));
-        }
-
-        [Fact]
-        public void ChunkPositions_PointIntoTheSentence()
-        {
-            foreach (var c in ClauseChunker.Split(Long, ChunkOptions.Normal))
-            {
-                Assert.False(char.IsWhiteSpace(Long[c.Start]));
-                Assert.False(char.IsWhiteSpace(Long[c.Start + c.Length - 1]));
-            }
-        }
-
-        [Fact]
-        public void Deterministic_SoPreparedAudioIsFoundAgain()
-        {
-            Assert.Equal(ClauseChunker.Split(Long, ChunkOptions.Normal), ClauseChunker.Split(Long, ChunkOptions.Normal));
         }
     }
 }

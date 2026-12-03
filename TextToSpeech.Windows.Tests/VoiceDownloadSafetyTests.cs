@@ -40,20 +40,17 @@ public class VoiceDownloadSafetyTests
     }
 
     [Fact]
-    public void CappedStreamReadsUpToTheLimit()
+    public void CappedStreamReadsUpToTheLimit_AndThrowsPastIt()
     {
-        using var capped = new CappedReadStream(new MemoryStream(new byte[100]), 100);
         var buffer = new byte[64];
-        int total = 0, n;
-        while ((n = capped.Read(buffer, 0, buffer.Length)) > 0) total += n;
-        Assert.Equal(100, total);
-    }
+        using (var capped = new CappedReadStream(new MemoryStream(new byte[100]), 100))
+        {
+            int total = 0, n;
+            while ((n = capped.Read(buffer, 0, buffer.Length)) > 0) total += n;
+            Assert.Equal(100, total);
+        }
 
-    [Fact]
-    public void CappedStreamThrowsPastTheLimit()
-    {
-        using var capped = new CappedReadStream(new MemoryStream(new byte[101]), 100);
-        var buffer = new byte[64];
-        Assert.Throws<InvalidDataException>(() => { while (capped.Read(buffer, 0, buffer.Length) > 0) { } });
+        using var over = new CappedReadStream(new MemoryStream(new byte[101]), 100);
+        Assert.Throws<InvalidDataException>(() => { while (over.Read(buffer, 0, buffer.Length) > 0) { } });
     }
 }

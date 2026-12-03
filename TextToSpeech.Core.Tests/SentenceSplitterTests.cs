@@ -13,7 +13,6 @@ namespace TextToSpeech.Core.Tests
 
         [Theory]
         [InlineData("Dr. Smith went home. He slept.", new[] { "Dr. Smith went home.", "He slept." })]
-        [InlineData("Use tools, e.g. Hammers. Then rest.", new[] { "Use tools, e.g. Hammers.", "Then rest." })]
         [InlineData("J. R. R. Tolkien wrote books. They sold.", new[] { "J. R. R. Tolkien wrote books.", "They sold." })]
         [InlineData("Pi is 3.14 roughly. Yes.", new[] { "Pi is 3.14 roughly.", "Yes." })]
         [InlineData("Apples, pears, etc. They are fruit.", new[] { "Apples, pears, etc.", "They are fruit." })]

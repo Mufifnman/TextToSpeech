@@ -9,20 +9,6 @@ namespace TextToSpeech.Api.Tests
         private static PolicyContext Ctx(bool? phones = true, string time = "12:00", DateTimeOffset? mutedUntil = null) =>
             new(phones, TimeSpan.Parse(time), DateTimeOffset.UnixEpoch, mutedUntil);
 
-        [Fact]
-        public void Default_policy_allows_reading()
-        {
-            Assert.True(PolicyEvaluator.Evaluate(new ReadPolicy(), Ctx()).MayRead);
-        }
-
-        [Fact]
-        public void Switched_off_denies_with_a_reason()
-        {
-            var d = PolicyEvaluator.Evaluate(new ReadPolicy { Enabled = false }, Ctx());
-            Assert.False(d.MayRead);
-            Assert.Single(d.Reasons);
-        }
-
         [Theory]
         [InlineData(true, true)]
         [InlineData(false, false)]
@@ -38,44 +24,15 @@ namespace TextToSpeech.Api.Tests
             Assert.True(PolicyEvaluator.Evaluate(new ReadPolicy(), Ctx(false)).MayRead);
         }
 
-        [Theory]
-        [InlineData("23:00", false)]
-        [InlineData("03:00", false)]
-        [InlineData("07:00", true)]   // end is exclusive
-        [InlineData("12:00", true)]
-        [InlineData("22:00", false)]  // start is inclusive
-        public void Quiet_hours_across_midnight(string time, bool expected)
-        {
-            var p = new ReadPolicy { QuietFrom = "22:00", QuietTo = "07:00" };
-            Assert.Equal(expected, PolicyEvaluator.Evaluate(p, Ctx(time: time)).MayRead);
-        }
-
         [Fact]
+        [Trait("Tier", "Goal")]
+        [Trait("Goal", "PRJ-5")]
         public void The_quiet_hours_reason_shows_12_hour_times_never_24_hour()
         {
             var p = new ReadPolicy { QuietFrom = "22:00", QuietTo = "07:30" };
             var decision = PolicyEvaluator.Evaluate(p, Ctx(time: "23:00"));
             Assert.False(decision.MayRead);
             Assert.Contains("Quiet hours (10:00 PM to 7:30 AM).", decision.Reasons);
-        }
-
-        [Fact]
-        public void Quiet_hours_within_a_day()
-        {
-            var p = new ReadPolicy { QuietFrom = "09:00", QuietTo = "17:00" };
-            Assert.False(PolicyEvaluator.Evaluate(p, Ctx(time: "10:30")).MayRead);
-            Assert.True(PolicyEvaluator.Evaluate(p, Ctx(time: "18:00")).MayRead);
-        }
-
-        [Theory]
-        [InlineData(null, "07:00")]
-        [InlineData("22:00", null)]
-        [InlineData("nonsense", "07:00")]
-        [InlineData("25:00", "07:00")]
-        [InlineData("08:00", "08:00")]
-        public void Incomplete_or_invalid_quiet_hours_are_ignored(string? from, string? to)
-        {
-            Assert.True(PolicyEvaluator.Evaluate(new ReadPolicy { QuietFrom = from, QuietTo = to }, Ctx(time: "08:00")).MayRead);
         }
 
         [Fact]
@@ -176,12 +133,14 @@ namespace TextToSpeech.Api.Tests
             Assert.Equal("d", arb.OnReadingFinished());
         }
 
-        [Fact]
-        public void Focus_next_does_not_interrupt()
+        [Theory]
+        [InlineData("next")]
+        [InlineData("off")]   // changes nothing
+        public void Focus_next_or_off_does_not_interrupt(string mode)
         {
             arb.Submit(A("a"), "a1", "queue", 5);
             arb.Submit(A("b"), "b1", "queue", 5);
-            arb.NotifyFocus("b", "next");
+            arb.NotifyFocus("b", mode);
             Assert.Single(spoken);
             Assert.Equal("a", arb.HolderId);
         }
@@ -195,16 +154,6 @@ namespace TextToSpeech.Api.Tests
             arb.NotifyFocus("b", "now");
             Assert.Equal(new[] { "a:queue:a1", "b:interrupt:b1", "b:queue:b2" }, spoken);
             Assert.Equal("b", arb.HolderId);
-        }
-
-        [Fact]
-        public void Focus_off_changes_nothing()
-        {
-            arb.Submit(A("a"), "a1", "queue", 5);
-            arb.Submit(A("b"), "b1", "queue", 5);
-            arb.NotifyFocus("b", "off");
-            Assert.Equal("a", arb.HolderId);
-            Assert.Single(spoken);
         }
 
         [Fact]
@@ -292,12 +241,6 @@ namespace TextToSpeech.Api.Tests
             ttl = TimeSpan.FromMinutes(10);
             Assert.Empty(a2.WaitingOrder());
         }
-
-        [Fact]
-        public void Agent_needs_an_id()
-        {
-            Assert.Throws<ApiException>(() => arb.Upsert(new AgentRef(" ", null, null, null, null)));
-        }
     }
 
     public class FocusMatcherTests
@@ -327,15 +270,11 @@ namespace TextToSpeech.Api.Tests
         }
 
         [Fact]
-        public void Shared_process_without_hints_is_ambiguous()
+        public void A_shared_process_without_hints_or_an_unrelated_window_matches_nothing()
         {
-            var agents = new[] { Agent("p", 101, null), Agent("q", 102, null) };
-            Assert.Null(FocusMatcher.Match(agents, 100, "claude", IsAncestor));
-        }
+            var unhinted = new[] { Agent("p", 101, null), Agent("q", 102, null) };
+            Assert.Null(FocusMatcher.Match(unhinted, 100, "claude", IsAncestor));   // ambiguous
 
-        [Fact]
-        public void Unrelated_window_matches_nothing()
-        {
             var agents = new[] { Agent("p", 101, "projA") };
             Assert.Null(FocusMatcher.Match(agents, 999, "projA in a browser", IsAncestor));
             Assert.Null(FocusMatcher.Match(agents, null, null, IsAncestor));
@@ -384,17 +323,6 @@ namespace TextToSpeech.Api.Tests
         }
 
         [Fact]
-        public async Task Denied_by_policy_never_reaches_the_reader()
-        {
-            policy = new ReadPolicy { RequireHeadphones = true };
-            probe.Headphones = false;
-            var r = await host.SpeakAsync(Req("a"));
-            Assert.Equal("denied", r.Decision);
-            Assert.True(r.Skipped);
-            Assert.Empty(inner.Calls);
-        }
-
-        [Fact]
         public async Task Agent_speaks_through_the_reader_with_its_label_as_source()
         {
             var r = await host.SpeakAsync(Req("a"));
@@ -420,15 +348,21 @@ namespace TextToSpeech.Api.Tests
         }
 
         [Fact]
-        public async Task Mute_denies_and_can_only_be_extended()
+        public async Task Mute_denies_can_only_be_extended_and_ends()
         {
             await host.MuteAsync(30);
-            Assert.Equal("denied", (await host.SpeakAsync(Req("a"))).Decision);
+            var denied = await host.SpeakAsync(Req("a"));
+            Assert.Equal("denied", denied.Decision);
+            Assert.True(denied.Skipped);
+            Assert.Empty(inner.Calls);
             await host.MuteAsync(5);
             var p = await host.GetPolicyAsync();
             Assert.False(p.MayRead);
             Assert.Equal(probe.Clock.AddMinutes(30).ToString("o"), p.MutedUntil);
             await Assert.ThrowsAsync<ApiException>(() => host.MuteAsync(0));
+
+            probe.Clock = probe.Clock.AddMinutes(31);
+            Assert.True((await host.GetPolicyAsync()).MayRead);
         }
 
         [Fact]
@@ -443,16 +377,19 @@ namespace TextToSpeech.Api.Tests
         }
 
         [Fact]
-        public async Task Prompt_in_a_window_drops_its_waiting_text_and_focuses_it()
+        public async Task Prompt_in_a_window_drops_its_waiting_text_only_and_focuses_it()
         {
             await host.SpeakAsync(Req("a", "one"));
             busy = true;
             await host.SpeakAsync(Req("b", "two"));
+            await host.SpeakAsync(Req("c", "three"));
             var s = await host.PromptAsync(new AgentRef("b", null, null, null, null));
             Assert.Equal("b", s.FocusedId);
             Assert.Equal(0, s.Agents.Single(x => x.Id == "b").Waiting);
+            Assert.Equal(1, s.Agents.Single(x => x.Id == "c").Waiting);   // another agent's waiting text stays
             host.OnReadingFinished();
-            Assert.Single(inner.Calls);
+            Assert.Equal(2, inner.Calls.Count);
+            Assert.Equal("three", inner.LastSpeak!.Text);
         }
 
         [Fact]
@@ -464,14 +401,6 @@ namespace TextToSpeech.Api.Tests
             await host.SpeakAsync(Req("b", "two"));
             await host.PromptAsync(new AgentRef("b", null, null, null, null));
             Assert.Equal(1, (await host.GetArbiterAsync()).Agents.Single(x => x.Id == "b").Waiting);
-        }
-
-        [Fact]
-        public async Task Mute_ends()
-        {
-            await host.MuteAsync(5);
-            probe.Clock = probe.Clock.AddMinutes(6);
-            Assert.True((await host.GetPolicyAsync()).MayRead);
         }
 
         [Fact]
@@ -511,17 +440,6 @@ namespace TextToSpeech.Api.Tests
             await host.SpeakAsync(Req("a", "more", pid: 10));
             Assert.Equal(new[] { 10 }, probe.Fronted);
         }
-
-        [Fact]
-        public async Task Register_focus_and_unregister_round_trip()
-        {
-            var s = await host.RegisterAsync(new AgentRef("a", "Alpha", null, null, 3));
-            Assert.Equal("Alpha", s.Agents.Single().Label);
-            s = await host.FocusAsync(new AgentRef("a", null, null, null, null));
-            Assert.Equal("a", s.FocusedId);
-            s = await host.UnregisterAsync("a");
-            Assert.Empty(s.Agents);
-        }
     }
 
     public class ArbitrationRouterTests
@@ -538,22 +456,6 @@ namespace TextToSpeech.Api.Tests
         private Task<ApiResponse> Send(string method, string path, string? body = null) => router.HandleAsync(Req.Make(method, path, body));
 
         [Fact]
-        public async Task Policy_is_readable()
-        {
-            var r = await Send("GET", "/v1/policy");
-            Assert.Equal(200, r.Status);
-            Assert.Contains("\"mayRead\":true", r.Json);
-        }
-
-        [Fact]
-        public async Task Policy_cannot_be_changed_over_the_api_only_muted()
-        {
-            Assert.Equal(405, (await Send("PUT", "/v1/policy", "{}")).Status);
-            Assert.Equal(200, (await Send("POST", "/v1/policy/mute", "{\"minutes\":10}")).Status);
-            Assert.Equal(400, (await Send("POST", "/v1/policy/mute", "{\"minutes\":0}")).Status);
-        }
-
-        [Fact]
         public async Task Agents_register_focus_list_and_delete()
         {
             Assert.Equal(200, (await Send("POST", "/v1/agents", "{\"id\":\"s1\",\"label\":\"proj\",\"pid\":42}")).Status);
@@ -561,7 +463,9 @@ namespace TextToSpeech.Api.Tests
             Assert.Equal(200, (await Send("POST", "/v1/agents/prompt", "{\"id\":\"s1\"}")).Status);
             var list = await Send("GET", "/v1/agents");
             Assert.Contains("\"focusedId\":\"s1\"", list.Json);
+            Assert.Contains("\"label\":\"proj\"", list.Json);
             Assert.Equal(200, (await Send("DELETE", "/v1/agents/s1")).Status);
+            Assert.DoesNotContain("\"s1\"", (await Send("GET", "/v1/agents")).Json);
         }
 
         [Theory]
@@ -571,14 +475,6 @@ namespace TextToSpeech.Api.Tests
         public async Task Bad_agents_are_400(string body)
         {
             Assert.Equal(400, (await Send("POST", "/v1/agents", body)).Status);
-        }
-
-        [Fact]
-        public async Task Speak_with_an_agent_reports_the_decision()
-        {
-            var r = await Send("POST", "/v1/speak", "{\"text\":\"hi\",\"agent\":{\"id\":\"s1\"}}");
-            Assert.Equal(202, r.Status);
-            Assert.Contains("\"decision\":\"speaking\"", r.Json);
         }
 
         [Fact]

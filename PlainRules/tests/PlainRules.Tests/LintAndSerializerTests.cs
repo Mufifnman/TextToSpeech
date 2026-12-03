@@ -59,15 +59,24 @@ public class LintAndSerializerTests
     {
         var set = Set(
             new Rule { Kind = RuleKind.Replace, Value = "a", With = "b", IgnoreCase = true },
-            new Rule { Kind = RuleKind.Preset, Value = "urls" });
+            new Rule { Kind = RuleKind.Preset, Value = "urls" },
+            new Rule { Kind = RuleKind.Replace, Value = "a", With = "b", Scope = RuleScope.Outside, Block = "between", BlockStart = "<<", BlockEnd = ">>" },
+            new Rule { Kind = RuleKind.RemoveBlock, Block = "code-blocks", With = "(code)" });
         set.Group = "Mine";
-        var back = RuleSerializer.FromJson(RuleSerializer.ToJson(set));
+        var json = RuleSerializer.ToJson(set);
+        Assert.Contains("\"scope\": \"outside\"", json);
+        var back = RuleSerializer.FromJson(json);
         Assert.Equal("Mine", back.Name);
         Assert.Equal("Mine", back.Group);
-        Assert.Equal(2, back.Rules.Count);
+        Assert.Equal(4, back.Rules.Count);
         Assert.Equal(RuleKind.Replace, back.Rules[0].Kind);
         Assert.True(back.Rules[0].IgnoreCase);
         Assert.Equal("urls", back.Rules[1].Value);
+        Assert.Equal(RuleScope.Outside, back.Rules[2].Scope);       // scope fields
+        Assert.Equal("between", back.Rules[2].Block);
+        Assert.Equal("<<", back.Rules[2].BlockStart);
+        Assert.Equal(">>", back.Rules[2].BlockEnd);
+        Assert.Equal("(code)", RuleEngine.Apply(new RuleSet { Name = "t", Rules = { back.Rules[3] } }, "```\nz\n```"));   // removeBlock kind
     }
 
     [Fact]
