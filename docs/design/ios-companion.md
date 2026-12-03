@@ -9,6 +9,7 @@
 - Relay is a very small Linux Docker container, portable. The Windows tray app can also be the default server unless another instance runs elsewhere.
 - Redundancy: instances can run on both of Kevin's machines at once and negotiate using standard practice and well-used libraries.
 - Local network first. Tailscale gives remote use. Public access is a possible future feature.
+- Transport security: the iOS app sets `NSAllowsArbitraryLoads` (plus `NSAllowsLocalNetworking`) in its Info.plist so it can reach the relay by plain http at any address, including Tailscale's 100.64.0.0/10 range, which `NSAllowsLocalNetworking` does not cover and ATS cannot express as an exception. This is acceptable for a personal, self-hosted tool that only talks to the user's own relay over a private network (LAN or Tailscale/WireGuard), with the relay token as access control. Revisit before any App Store or public use (move to HTTPS or per-domain exceptions).
 - Keep protocol, data model and client boundaries platform-neutral (Mac and Linux full apps later; iOS now, Android maybe later).
 
 **Assumed, confirm with Kevin** (Kevin was unreachable; recommended option taken)

@@ -17,7 +17,11 @@
 	<key>NSMicrophoneUsageDescription</key><string>Speak a reply to a notification.</string>
 	<key>NSSpeechRecognitionUsageDescription</key><string>Turn your spoken reply into text. Recognition runs on the device when possible.</string>
 	<key>NSLocalNetworkUsageDescription</key><string>Connect to your Text to Speech relay on your network.</string>
-	<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+	<key>NSAppTransportSecurity</key>
+	<!-- Personal, self-hosted tool: it talks only to the user's own relay over a private network (LAN or Tailscale/WireGuard).
+	     NSAllowsLocalNetworking covers LAN and .local names but not Tailscale's 100.64.0.0/10 addresses, and ATS cannot
+	     express IP ranges, so plain http is allowed app-wide. The relay token is the access control. Not for App Store use. -->
+	<dict><key>NSAllowsArbitraryLoads</key><true/><key>NSAllowsLocalNetworking</key><true/></dict>
 	<key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
 	<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
 </dict>

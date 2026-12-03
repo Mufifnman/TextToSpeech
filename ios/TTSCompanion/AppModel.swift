@@ -3,14 +3,24 @@ import SwiftUI
 
 @MainActor
 final class AppModel: ObservableObject {
-    @AppStorage("relayURLs") var relayURLsText = ""      // comma separated, e.g. http://spring:47900,http://laptop:47900
+    @AppStorage("relayURLs") var relayURLsText = ""      // legacy free-text list; migrated into relayRowsJSON on first launch
+    @AppStorage("relayRowsJSON") var relayRowsJSON = ""  // JSON array of RelayRow
     @AppStorage("relayToken") var token = ""
     @Published var items: [Item] = []
     @Published var error: String?
     private var poller: Task<Void, Never>?
 
+    /// The editable address rows. Reads the saved JSON; if there is none yet, migrates the legacy text list.
+    var rows: [RelayRow] {
+        get {
+            if let saved = RelayRow.decode(relayRowsJSON) { return saved }
+            return RelayRow.migrate(fromText: relayURLsText)
+        }
+        set { relayRowsJSON = RelayRow.encode(newValue) }
+    }
+
     var client: RelayClient? {
-        let urls = RelayAddress.parse(relayURLsText)
+        let urls = rows.compactMap(\.url)
         return urls.isEmpty || token.isEmpty ? nil : RelayClient(urls: urls, token: token)
     }
 

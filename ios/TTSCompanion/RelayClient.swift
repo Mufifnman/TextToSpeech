@@ -15,12 +15,94 @@ enum RelayAddress {
             }
     }
 
+    /// True for Tailscale (CGNAT) addresses, 100.64.0.0/10. These travel over the VPN, not the local network.
+    static func isTailscaleHost(_ host: String) -> Bool {
+        let p = host.split(separator: ".").compactMap { Int($0) }
+        return p.count == 4 && p[0] == 100 && (64...127).contains(p[1])
+    }
+
     /// True for LAN-style hosts (private IPv4, .local, single-label names), where iOS needs the Local Network permission.
     static func isLocalNetworkHost(_ host: String) -> Bool {
         if host.hasSuffix(".local") || !host.contains(".") { return true }
         let p = host.split(separator: ".").compactMap { Int($0) }
         guard p.count == 4 else { return false }
         return p[0] == 10 || (p[0] == 172 && (16...31).contains(p[1])) || (p[0] == 192 && p[1] == 168) || (p[0] == 169 && p[1] == 254)
+    }
+}
+
+/// One relay address, as edited in Settings: scheme + host + port. Rows are tried top to bottom.
+struct RelayRow: Codable, Identifiable, Equatable {
+    static let defaultPort = 47900
+    static let schemes = ["http", "https"]
+
+    var id = UUID()
+    var scheme = "http"
+    var host = ""
+    var port = ""            // empty means the default port
+
+    /// nil when the port text is not a valid number; the default port when empty.
+    var portValue: Int? {
+        let t = port.trimmingCharacters(in: .whitespaces)
+        if t.isEmpty { return Self.defaultPort }
+        guard t.allSatisfy(\.isNumber), let n = Int(t), (1...65535).contains(n) else { return nil }
+        return n
+    }
+    var portIsValid: Bool { portValue != nil }
+
+    var cleanHost: String { host.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// The full URL, or nil while the row is incomplete or invalid.
+    var url: URL? {
+        guard !cleanHost.isEmpty, Self.schemes.contains(scheme), let port = portValue else { return nil }
+        var c = URLComponents()
+        c.scheme = scheme; c.host = cleanHost; c.port = port
+        guard let u = c.url, u.host != nil else { return nil }
+        return u
+    }
+
+    /// What was typed or pasted into the host field, split into parts.
+    struct HostInput: Equatable {
+        var scheme: String?   // only http or https; nil when none was given
+        var host: String
+        var port: String?     // raw text, so an invalid port still shows its validation error
+    }
+
+    /// Splits `host`, `host:port`, `http://host:port`, `https://host/path` and the like.
+    /// Plain hostnames, .local names and IPv4 are handled; anything else is left as the host.
+    static func splitHostInput(_ text: String) -> HostInput {
+        var rest = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var scheme: String?
+        if let r = rest.range(of: "://") {
+            let s = rest[..<r.lowerBound].lowercased()
+            if schemes.contains(s) { scheme = s }
+            rest = String(rest[r.upperBound...])
+        }
+        if let cut = rest.firstIndex(where: { "/?#".contains($0) }) { rest = String(rest[..<cut]) }
+        if let at = rest.lastIndex(of: "@") { rest = String(rest[rest.index(after: at)...]) }   // drop user:pass@
+        if !rest.hasPrefix("["), rest.filter({ $0 == ":" }).count == 1, let colon = rest.firstIndex(of: ":") {
+            let host = String(rest[..<colon])
+            let port = String(rest[rest.index(after: colon)...])
+            return HostInput(scheme: scheme, host: host, port: port)
+        }
+        return HostInput(scheme: scheme, host: rest, port: nil)
+    }
+
+    /// Turns an old free-text address list (commas, lines, with or without scheme) into rows.
+    /// An address with no port keeps its old meaning: port 80 for http, 443 for https.
+    static func migrate(fromText text: String) -> [RelayRow] {
+        RelayAddress.parse(text).compactMap { u in
+            guard let host = u.host, let scheme = u.scheme?.lowercased(), schemes.contains(scheme) else { return nil }
+            let port = u.port ?? (scheme == "https" ? 443 : 80)
+            return RelayRow(scheme: scheme, host: host, port: String(port))
+        }
+    }
+
+    static func encode(_ rows: [RelayRow]) -> String {
+        (try? JSONEncoder().encode(rows)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+    }
+    static func decode(_ json: String) -> [RelayRow]? {
+        guard !json.isEmpty, let d = json.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode([RelayRow].self, from: d)
     }
 }
 
@@ -40,17 +122,20 @@ struct AddressFailure {
             }
         }
         let local = RelayAddress.isLocalNetworkHost(url.host ?? "")
+        let tailscale = RelayAddress.isTailscaleHost(url.host ?? "")
         guard let e = error as? URLError else { return AddressFailure(address: address, reason: error?.localizedDescription ?? "failed") }
         switch e.code {
         case .timedOut:
+            if tailscale { return AddressFailure(address: address, reason: "timed out (is Tailscale connected on this phone, and is the relay machine online?)") }
             return AddressFailure(address: address, reason: local ? "timed out (wrong address, other network, or firewall)" : "timed out")
         case .cannotConnectToHost:
             return AddressFailure(address: address, reason: "refused (nothing listening on that port, or the relay is off)")
         case .cannotFindHost, .dnsLookupFailed:
             return AddressFailure(address: address, reason: "name not found (use an IP address or a .local name)")
         case .appTransportSecurityRequiresSecureConnection:
-            return AddressFailure(address: address, reason: "blocked by App Transport Security (plain http only works for IP, .local or one-word names)")
+            return AddressFailure(address: address, reason: "blocked by App Transport Security (this build should allow plain http; reinstall the latest build)")
         case .notConnectedToInternet:
+            if tailscale { return AddressFailure(address: address, reason: "no network path (is Tailscale connected on this phone?)") }
             return AddressFailure(address: address, reason: local ? "blocked: Local Network permission is off for this app, or no network (iOS Settings > TTS Companion > Local Network)" : "no network connection")
         case .networkConnectionLost:
             return AddressFailure(address: address, reason: "connection dropped")
