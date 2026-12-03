@@ -71,11 +71,14 @@ agent / Windows app --POST /v1/items--> relay A <--sync--> relay B <--POST /v1/i
 
 ## Pipeline for tonight
 
-`ios/scripts/build-and-test.sh` (simulator build plus unit tests) and `ios/scripts/build-and-test.sh device` (build, install, launch on a connected iPhone). It needs XcodeGen (`brew install xcodegen`) and your Apple team id in `ios/local.xcconfig`. I looked for the "house map" project's iOS setup to copy, but your computer was not connected to this session, so the script follows standard XcodeGen plus devicectl practice. **Untested: nothing here has been compiled.** A Mac-side session should run it first and fix whatever it finds.
+`ios/scripts/build-and-test.sh` (simulator build plus unit tests) and `ios/scripts/build-and-test.sh device` (build, install, launch on a connected iPhone). It needs XcodeGen (`brew install xcodegen`) and your Apple team id in `ios/local.xcconfig`. I looked for the "house map" project's iOS setup to copy, but your computer was not connected to this session, so the script follows standard XcodeGen plus devicectl practice. **Status (2026-12-02 evening):** on the Mac "build-a-bot" the 7 app Swift files type-check against the iOS Simulator SDK with no errors (one Sendable warning in `Speaker.swift`), and the relay's 11 tests pass on Node 25. XcodeGen would not install there (Homebrew source build blocked by a cache permission error), so project generation, signing and the unit tests have **not** run. A checkout is at `/Users/kevin/git/TextToSpeech-ios` on that Mac. The only iOS project found in `~/git` was AR-Visualizer (Unity + fastlane with `match` signing and env-var team id); no project called "house map" exists there, so tell me where it lives if it differs.
 
 Run the relay: `cd relay && TTS_RELAY_TOKEN=<16+ chars> node src/main.js`, or `docker build -t tts-relay relay && docker run -d -p 47900:47900 -v tts-relay:/data -e TTS_RELAY_TOKEN=... -e TTS_RELAY_PEERS=http://other-machine:47900 tts-relay`. Send a test: `TTS_RELAY_URL=http://localhost:47900 TTS_RELAY_TOKEN=... relay/bin/tts-send.js --source test --expects-reply "Does this work?"`.
 
 ## Options for you (pick when back)
+
+0. **How to get XcodeGen on the Mac.** (a) Run `brew install xcodegen` yourself in a terminal, or download the prebuilt release binary (recommended; one minute, then `ios/scripts/build-and-test.sh` runs). (b) Switch the iOS project to a checked-in `.xcodeproj` and drop XcodeGen. (c) Reuse the AR-Visualizer fastlane approach for signing and TestFlight later.
+
 
 1. **Redundancy store.** (a) Keep the op-log union merge (recommended: works with one machine off, no extra service). (b) rqlite or Postgres for stronger guarantees, adds a service. (c) Single relay with cold standby.
 2. **Where the server lives by default.** (a) Embedded in the Windows tray app plus the Docker build for the second machine (recommended, matches your note). (b) Docker only, tray app is just a client.
