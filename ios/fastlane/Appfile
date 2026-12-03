@@ -1,0 +1,3 @@
+# No secrets here: values come from the environment.
+app_identifier(ENV["IOS_BUNDLE_ID"] || "com.luckyharp.ttscompanion")
+team_id(ENV["APPLE_TEAM_ID"])

@@ -1,0 +1,49 @@
+# Signed builds for TTSCompanion, modelled on AR-Visualizer's build_development lane.
+# Nothing secret lives in this file. Set these in your shell or CI secrets:
+#   APPLE_TEAM_ID            Apple developer team id
+#   IOS_BUNDLE_ID            defaults to com.luckyharp.ttscompanion
+#   MATCH_REPOSITORY         "org/repo" of the private certificates repo (git storage)
+#   MATCH_PASSWORD           match encryption passphrase
+#   APPSTORE_KEY_ID, APPSTORE_ISSUER_ID, APPSTORE_P8   App Store Connect API key (optional here)
+# Run `xcodegen generate` in ios/ first so TTSCompanion.xcodeproj exists.
+
+bundle_id = ENV["IOS_BUNDLE_ID"] || "com.luckyharp.ttscompanion"
+
+platform :ios do
+  desc "Sync development certificates and profiles (adds new devices)"
+  lane :sync_certificates do
+    match(
+      type: "development",
+      storage_mode: "git",
+      git_url: "git@github.com:#{ENV['MATCH_REPOSITORY']}.git",
+      app_identifier: bundle_id,
+      readonly: false,
+      force_for_new_devices: true
+    )
+  end
+
+  desc "Build a development-signed TTSCompanion.ipa into ios/build/ipa"
+  lane :build_development do
+    UI.user_error!("Set APPLE_TEAM_ID") if ENV["APPLE_TEAM_ID"].to_s.empty?
+    setup_ci if ENV["CI"]
+    sync_certificates
+
+    update_code_signing_settings(
+      use_automatic_signing: false,
+      team_id: ENV["APPLE_TEAM_ID"],
+      targets: "TTSCompanion",
+      path: "TTSCompanion.xcodeproj",
+      code_sign_identity: "Apple Development",
+      profile_name: ENV["sigh_#{bundle_id}_development_profile-name"],
+      profile_uuid: ENV["sigh_#{bundle_id}_development"]
+    )
+
+    build_app(
+      project: "TTSCompanion.xcodeproj",
+      scheme: "TTSCompanion",
+      export_method: "development",
+      output_directory: "build/ipa",
+      xcargs: "-allowProvisioningUpdates"
+    )
+  end
+end
