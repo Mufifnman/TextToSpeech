@@ -52,7 +52,7 @@ Errors: `{ "error": { "code": "...", "message": "..." } }`.
 | `GET /policy`, `POST /policy/mute`, `GET/POST /agents`, `/agents/focus`, `/agents/prompt`, `DELETE /agents/{id}` | reading rules and turn taking (rules cannot be changed over the API) |
 | `GET /events` | Server-Sent Events stream of state |
 | `POST /replies`, `POST /replies/take` **[PR 43]** | voice replies; take is a long poll (`waitSeconds` 0..120), needs `source` or `sessionId` |
-| `GET /inbox`, `POST /inbox/{id}/play`, `DELETE /inbox/{id}`, `POST /quiet/skip` **[PR 43]** | quiet-hours inbox |
+| `GET /inbox`, `POST /inbox/play` (all), `POST /inbox/{id}/play`, `DELETE /inbox/{id}`, `POST /inbox/clear`, `POST /quiet/skip`, `POST /quiet/resume` **[PR 43]** | quiet-hours inbox |
 | `POST /prewarm`, `/prewarm/cancel` **[PR 43]** | optional hint of what you will send next (never required for speed) |
 
 Minimal example:

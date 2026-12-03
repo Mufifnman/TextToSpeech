@@ -21,7 +21,7 @@ agent / Windows app --POST /v1/items--> relay A <--sync--> relay B <--POST /v1/i
 - Run: `cd relay && TTS_RELAY_TOKEN=<16+ chars> node src/main.js`, or
   `docker run -d -p 47900:47900 -v tts-relay:/data -e TTS_RELAY_TOKEN=... -e TTS_RELAY_PEERS=http://other-machine:47900 tts-relay`.
   Env: `TTS_RELAY_TOKEN` (required), `TTS_RELAY_PEERS` (comma list), `TTS_RELAY_DATA`, `TTS_RELAY_HOST`, `PORT`.
-- Send a test: `TTS_RELAY_URL=http://localhost:47900 TTS_RELAY_TOKEN=... relay/bin/tts-send.js --source test --expects-reply "Does this work?"`.
+- Send a test with plain HTTP: `curl -H "Authorization: Bearer $TTS_RELAY_TOKEN" -H "Content-Type: application/json" -d '{"text":"Does this work?","source":"test","expectsReply":true}' http://localhost:47900/v1/items`. (The design doc mentions a `tts-send` CLI; it is not in the PR 45 branch listing I checked, so verify before relying on it.)
 - Two instances (Kevin's two machines) replicate by merging an append-only operation log (set union), so either one
   alone is enough and they converge when both are up. No leader election.
 
@@ -54,5 +54,5 @@ it) is **[planned]**. Design and open questions: `docs/design/ios-companion.md` 
 
 ## Caller on a different machine: what to do today
 
-Post to the relay (**[PR 45]** once merged; until then run the branch) with `tts-send`, and collect replies with
+Post to the relay (**[PR 45]** once merged; until then run the branch) with `POST /v1/items`, and collect replies with
 `replies/take`. Do not tunnel into the PC app's API.
