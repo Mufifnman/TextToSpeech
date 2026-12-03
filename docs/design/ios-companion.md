@@ -77,6 +77,10 @@ agent / Windows app --POST /v1/items--> relay A <--sync--> relay B <--POST /v1/i
 
 Run the relay: `cd relay && TTS_RELAY_TOKEN=<16+ chars> node src/main.js`, or `docker build -t tts-relay relay && docker run -d -p 47900:47900 -v tts-relay:/data -e TTS_RELAY_TOKEN=... -e TTS_RELAY_PEERS=http://other-machine:47900 tts-relay`. Send a test: `TTS_RELAY_URL=http://localhost:47900 TTS_RELAY_TOKEN=... relay/bin/tts-send.js --source test --expects-reply "Does this work?"`.
 
+## Verified on Spring (2026-12-03)
+
+PR 45 compiles and passes all 199 Api tests, including the 5 `RelayForwarder` tests; relay Node tests pass 11 of 11. Tailscale runs on Spring (100.122.141.60) and its firewall rule allows inbound, so run the relay with `TTS_RELAY_HOST=100.122.141.60`, port 47900, and give the phone `http://100.122.141.60:47900`. The plain LAN is blocked by the default Windows firewall. Wiring the forwarder into the app waits until PR 43 merges, then goes on master.
+
 ## iOS build pipeline comparison
 
 Kevin's constraints: no CI (personal tool), local builds only, existing Apple team and signing from AR-Visualizer, and he wants to test on his own iPhone soon.
