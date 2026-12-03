@@ -109,6 +109,11 @@ struct SettingsView: View {
                 Text("Better voices: iOS Settings > Accessibility > Spoken Content > Voices > English, then download a Premium or Enhanced voice. It shows up here and Automatic picks it.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Section("Voice diagnostics") {
+                DisclosureGroup("Voices this phone exposes to apps") {
+                    Text(VoiceDiagnostics.report()).font(.system(size: 9, design: .monospaced)).textSelection(.enabled)
+                }
+            }
             Section("Token") { RevealableSecretField("Token", text: $model.token) }
             if let e = model.error { Section("Last connection result") { Text(e).font(.caption).textSelection(.enabled) } }
             Section("About") { Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") (build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"))").font(.caption).foregroundStyle(.secondary) }

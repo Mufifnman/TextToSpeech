@@ -75,6 +75,45 @@ enum SpeechSettings {
     }
 }
 
+/// Read-only report of every voice this device exposes to apps, for checking what a third-party app can really use.
+enum VoiceDiagnostics {
+    static let probeIdentifiers = [
+        "com.apple.ttsbundle.siri_Nicky_en-US_compact", "com.apple.ttsbundle.siri_Aaron_en-US_compact",
+        "com.apple.ttsbundle.siri_Gordon_en-AU_compact", "com.apple.ttsbundle.siri_Martha_en-GB_compact",
+        "com.apple.voice.premium.en-US.Zoe", "com.apple.voice.premium.en-US.Ava", "com.apple.voice.enhanced.en-US.Zoe",
+        "com.apple.voice.enhanced.en-US.Evan", "com.apple.voice.compact.en-US.Samantha",
+        "com.apple.aria.premium.en-US.Aria", "com.apple.eloquence.en-US.Rocko",
+    ]
+
+    static func traits(_ v: AVSpeechSynthesisVoice) -> String {
+        var t: [String] = []
+        if v.voiceTraits.contains(.isNoveltyVoice) { t.append("novelty") }
+        if v.voiceTraits.contains(.isPersonalVoice) { t.append("personal") }
+        return t.isEmpty ? "-" : t.joined(separator: "+")
+    }
+
+    static func report() -> String {
+        let voices = AVSpeechSynthesisVoice.speechVoices()
+        var lines = ["iOS \(ProcessInfo.processInfo.operatingSystemVersionString), \(voices.count) voices from speechVoices()"]
+        let q = { (v: AVSpeechSynthesisVoice) -> String in
+            switch v.quality { case .premium: return "premium"; case .enhanced: return "enhanced"; default: return "default" }
+        }
+        var counts: [String: Int] = [:]
+        for v in voices { counts[q(v), default: 0] += 1 }
+        lines.append("by quality: " + counts.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ", "))
+        let flagged = voices.filter { let i = $0.identifier.lowercased(); return i.contains("siri") || i.contains("premium") || i.contains("enhanced") }
+        lines.append("identifiers containing siri/premium/enhanced: \(flagged.count)")
+        lines.append("personal voice authorization: \(AVSpeechSynthesizer.personalVoiceAuthorizationStatus.rawValue) (0 notDetermined, 1 denied, 2 unsupported, 3 authorized)")
+        lines.append("--- all voices (name | identifier | quality | language | traits)")
+        for v in voices.sorted(by: { ($0.language, $0.name) < ($1.language, $1.name) }) {
+            lines.append("\(v.name) | \(v.identifier) | \(q(v)) | \(v.language) | \(traits(v))")
+        }
+        lines.append("--- AVSpeechSynthesisVoice(identifier:) probes (non-nil = usable)")
+        for id in probeIdentifiers { lines.append("\(AVSpeechSynthesisVoice(identifier: id) != nil ? "USABLE " : "nil    ") \(id)") }
+        return lines.joined(separator: "\n")
+    }
+}
+
 /// Reads an item aloud with the best installed system voice (or the one chosen in Settings).
 final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     private let synth = AVSpeechSynthesizer()
