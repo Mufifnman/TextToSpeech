@@ -123,13 +123,8 @@ struct RelayRowView: View {
     }
 }
 
-/// Dots for a hidden secret: one per character, so the length is visible and no character of the secret is.
-enum SecretMask {
-    static func dots(for secret: String) -> String { String(repeating: "\u{2022}", count: secret.count) }
-}
-
 /// A secret field that is hidden by default, with an eye button to show or hide it.
-/// Hidden: a real SecureField (iOS masks it) with a wrapped line of dots under it showing the length.
+/// Hidden: a real SecureField (iOS masks it).
 /// Shown: a text field wrapping over 2-4 lines so the whole value is visible.
 /// Never shows the secret while hidden. Use this for every password/token/secret field.
 struct RevealableSecretField: View {
@@ -143,28 +138,21 @@ struct RevealableSecretField: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .top) {
-                Group {
-                    if revealed {
-                        TextField(title, text: $text, axis: .vertical).lineLimit(2...4)
-                    } else {
-                        SecureField(title, text: $text)
-                    }
+        HStack(alignment: .top) {
+            Group {
+                if revealed {
+                    TextField(title, text: $text, axis: .vertical).lineLimit(2...4)
+                } else {
+                    SecureField(title, text: $text)
                 }
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                Button { revealed.toggle() } label: {
-                    Image(systemName: revealed ? "eye.slash" : "eye")
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel(revealed ? "Hide \(title)" : "Show \(title)")
             }
-            if !revealed && !text.isEmpty {
-                Text(SecretMask.dots(for: text))
-                    .font(.footnote).foregroundStyle(.secondary)
-                    .lineLimit(4).accessibilityHidden(true)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            Button { revealed.toggle() } label: {
+                Image(systemName: revealed ? "eye.slash" : "eye")
             }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(revealed ? "Hide \(title)" : "Show \(title)")
         }
     }
 }

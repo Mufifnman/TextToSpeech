@@ -77,14 +77,6 @@ final class ModelTests: XCTestCase {
         XCTAssertNil(RelayRow(host: "host", port: "70000").url)
     }
 
-    func testSecretMaskShowsLengthButNoCharacters() {
-        let token = "abcDEF0123456789-_xyz" + String(repeating: "Q", count: 40)
-        let dots = SecretMask.dots(for: token)
-        XCTAssertEqual(dots.count, token.count)
-        XCTAssertTrue(dots.allSatisfy { $0 == "\u{2022}" })
-        for ch in Set(token) { XCTAssertFalse(dots.contains(ch), "mask leaks \(ch)") }
-        XCTAssertEqual(SecretMask.dots(for: ""), "")
-    }
     func testTailscaleAddressesAreRecognisedAndNotCalledBlocked() {
         XCTAssertTrue(RelayAddress.isTailscaleHost("100.122.141.60"))
         XCTAssertTrue(RelayAddress.isTailscaleHost("100.64.0.1"))
