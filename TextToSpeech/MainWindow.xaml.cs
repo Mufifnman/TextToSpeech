@@ -1,4 +1,4 @@
-﻿using System.Drawing;
+using System.Drawing;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
@@ -1344,6 +1344,13 @@ namespace TextToSpeech
             raise.UserInteracted();
             if (e.Key == Key.Tab) keyboardNavigating = true;
             bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+            // Escape stops reading, but never while typing or while a drop-down is using it to close.
+            if (e.Key == Key.Escape && !ctrl && Keyboard.FocusedElement is not (TextBox or ComboBox or ComboBoxItem))
+            {
+                StopRead();
+                e.Handled = true;
+                return;
+            }
             // Typing in the text box, or working a focused button, slider or drop-down: Space and the arrows belong to that control
             // (Space presses the focused button, so Stop and Skip work from the keyboard). Ctrl+Space and Ctrl+arrows still reach reading.
             bool typing = !ctrl && (Keyboard.FocusedElement is TextBox

@@ -381,7 +381,7 @@ namespace TextToSpeech.Core.Reading
                 {
                     VoiceInfo fallback = fallbackVoice()!;
                     AppLog.Warn("Neural voice failed; using the fallback voice: " + ex.GetType().Name);   // type only: messages can echo text
-                    Notice?.Invoke("Neural voice failed (" + ex.Message + "); using " + fallback.DisplayName);
+                    Notice?.Invoke("The neural voice could not speak that, so " + fallback.DisplayName + " is reading instead. Details are in the log.");
                     Voice = fallback;
                     VoiceFellBack?.Invoke(fallback);
                     await SpeakWith(fallback, text, offset, myGeneration, cts.Token);
@@ -396,7 +396,7 @@ namespace TextToSpeech.Core.Reading
                 if (myGeneration == generation)
                 {
                     AppLog.Warn("Speech failed: " + ex.GetType().Name);
-                    Notice?.Invoke("Speech failed: " + ex.Message);
+                    Notice?.Invoke("Speech stopped because the voice could not read that. Details are in the log.");
                     CancelSpeech();
                     paused = true;
                     StateChanged?.Invoke();
