@@ -60,17 +60,25 @@ export function toReadableMarkdown(md, maxChars = 1500) {
 }
 
 /**
- * Takes a fenced block tagged `tts-questions` (one question per line, a leading "-" or number is fine) out of a reply.
- * The plugin passes those to the app as the questions to wait on; the app itself never decides what is a question.
+ * Takes the pause markers out of a reply. A marker is a line of its own, `<!-- tts-pause -->` (or
+ * `<!-- tts-pause: what you are waiting for -->`), written where reading should stop and wait. The plugin passes the
+ * spots to the app as `pauses`; the app itself never decides where to pause, and a reply without markers has none.
+ * Offsets are into the returned text. Run it on the text that will be sent (after toReadableMarkdown).
  */
-export function extractQuestions(md) {
-  const questions = [];
-  const text = String(md ?? '').replace(/^[ \t]*```tts-questions[^\n]*\n([\s\S]*?)^[ \t]*```[ \t]*$/gm, (_, body) => {
-    for (const line of body.split('\n')) {
-      const q = line.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '').trim();
-      if (q) questions.push(q);
+export function extractPauses(md) {
+  const pauses = [];
+  const kept = [];
+  for (const line of String(md ?? '').split('\n')) {
+    const m = /^[ \t]*<!--\s*tts-pause(?:\s*:\s*(.*?))?\s*-->[ \t]*$/.exec(line);
+    if (!m) {
+      if (kept.length > 0 || line.trim() !== '') kept.push(line);   // no leading blank lines, so offsets stay valid
+      continue;
     }
-    return '';
-  });
-  return { text: text.trim(), questions };
+    const before = kept.join('\n').trimEnd();
+    if (before.length === 0) continue;   // nothing to wait after
+    const pause = { id: `p${pauses.length + 1}`, at: before.length - 1 };
+    if (m[1]) pause.label = m[1];
+    pauses.push(pause);
+  }
+  return { text: kept.join('\n').trimEnd(), pauses };
 }

@@ -142,6 +142,30 @@ namespace TextToSpeech.Api.Tests
         }
 
         [Fact]
+        public async Task A_client_that_stalls_mid_body_is_dropped_and_the_server_keeps_serving()
+        {
+            server.RequestReadTimeout = TimeSpan.FromMilliseconds(300);
+            using var slow = new TcpClient();
+            await slow.ConnectAsync(IPAddress.Loopback, server.Port);
+            var stream = slow.GetStream();
+            var head = Encoding.ASCII.GetBytes(
+                $"POST /v1/speak HTTP/1.1\r\nHost: 127.0.0.1:{server.Port}\r\nAuthorization: Bearer {Token}\r\n" +
+                "Content-Type: application/json\r\nContent-Length: 500\r\n\r\n{\"text\":\"par");
+            await stream.WriteAsync(head);
+
+            // The server gives up on the stalled body and closes the connection instead of waiting forever.
+            var buffer = new byte[256];
+            using var wait = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            int read;
+            try { read = await stream.ReadAsync(buffer, wait.Token); }
+            catch (IOException) { read = 0; }
+            Assert.Equal(0, read);
+
+            var res = await http.GetAsync("/v1/status");
+            Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        }
+
+        [Fact]
         public void Start_falls_back_to_a_free_port_when_the_preferred_one_is_taken()
         {
             using var squatter = new TcpListener(IPAddress.Loopback, 0);

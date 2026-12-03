@@ -1,7 +1,7 @@
 <Window x:Class="TextToSpeech.RegionSelectWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Select text to read"
+        Title="Select text to read" AutomationProperties.Name="Select a screen region to read. This needs a mouse; to read text without one, use the read selected text hotkey."
         WindowStyle="None" AllowsTransparency="True" ResizeMode="NoResize"
         Background="#01000000" Topmost="True" ShowInTaskbar="False"
         Cursor="Cross" FocusVisualStyle="{x:Null}"

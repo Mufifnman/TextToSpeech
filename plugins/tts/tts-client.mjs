@@ -22,8 +22,29 @@ export function connectionFilePath(env = process.env) {
   return join(local, 'TextToSpeech', 'api.json');
 }
 
-/** { baseUrl, token } from TTS_API_URL + TTS_API_TOKEN, or from api.json. */
-export function findConnection(env = process.env, readFile = readFileSync) {
+/** True unless the process is known to be gone (a process we may not signal still counts as running). */
+export function pidAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e?.code === 'EPERM';
+  }
+}
+
+/**
+ * { baseUrl, token } from TTS_API_URL + TTS_API_TOKEN, or from api.json.
+ * api.json is deleted when the app stops cleanly but survives a crash; when it names a pid that is no longer
+ * running, the file is stale and we report "not running" instead of a confusing connection error.
+ */
+/**
+ * The check findConnection uses by default. Process ids only mean something on the machine that wrote api.json, so
+ * the check runs only where the app runs (Windows); a client in WSL or a container cannot see Windows process ids
+ * and would wrongly report a running app as closed.
+ */
+export const defaultPidCheck = (pid) => process.platform !== 'win32' || pidAlive(pid);
+
+export function findConnection(env = process.env, readFile = readFileSync, isAlive = defaultPidCheck) {
   if (env.TTS_API_URL && env.TTS_API_TOKEN) {
     return { baseUrl: env.TTS_API_URL.replace(/\/+$/, ''), token: env.TTS_API_TOKEN };
   }
@@ -38,6 +59,10 @@ export function findConnection(env = process.env, readFile = readFileSync) {
   const port = info.port ?? info.Port;
   const token = info.token ?? info.Token;
   if (!port || !token) throw new TtsError('api.json is incomplete.', { code: 'not_running' });
+  const pid = info.pid ?? info.Pid;
+  if (Number.isInteger(pid) && pid > 0 && !isAlive(pid)) {
+    throw new TtsError('Text to Speech is not running (api.json is left over from a closed app).', { code: 'not_running' });
+  }
   return { baseUrl: `http://127.0.0.1:${port}`, token };
 }
 
@@ -86,12 +111,22 @@ export const api = {
     applyFilters: args.applyFilters,
     popup: args.popup,
     agent: args.agent,
-    questions: args.questions,
     pauses: args.pauses,
     playAll: args.playAll,
+    expectsReply: args.expectsReply,
   }, o),
   next: (o) => call('POST', '/v1/next', undefined, o),
+  // Prewarm: tell the app text you are about to ask it to read, so the audio is made in advance. One hint per agent id;
+  // a newer hint replaces it, `speak` with the final text confirms or replaces it, cancelPrewarm withdraws it.
+  prewarm: (args, o) => call('POST', '/v1/prewarm', { text: args.text, agent: args.agent, applyFilters: args.applyFilters }, o),
+  cancelPrewarm: (agent, o) => call('POST', '/v1/prewarm/cancel', agent ? { agent } : {}, o),
+  prewarmStats: (o) => call('GET', '/v1/prewarm', undefined, o),
   answered: (id, sessionId, o) => call('POST', `/v1/pauses/${encodeURIComponent(id)}/answered`, sessionId ? { sessionId } : {}, o),
+  // Voice replies: the app hands the user's answer to a question back to the caller that asked for it (expectsReply).
+  reply: (text, args, o) => call('POST', '/v1/replies', { text, sessionId: args?.sessionId, pauseId: args?.pauseId }, o),
+  replies: (o) => call('GET', '/v1/replies', undefined, o),
+  /** Returns and removes the replies for `source` (the agent label). Waits up to waitSeconds (0 to 120) for one. */
+  takeReplies: (args, o) => call('POST', '/v1/replies/take', { source: args?.source, sessionId: args?.sessionId, waitSeconds: args?.waitSeconds }, o),
   policy: (o) => call('GET', '/v1/policy', undefined, o),
   mute: (minutes, o) => call('POST', '/v1/policy/mute', { minutes }, o),
   agents: (o) => call('GET', '/v1/agents', undefined, o),

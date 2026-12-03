@@ -23,6 +23,15 @@ namespace TextToSpeech.Hotkeys
         /// <summary>Clears everything queued to read.</summary>
         public string ClearAll { get; set; } = "Alt+Delete";
 
+        /// <summary>
+        /// Voice reply: opens the reply box for the question a program is waiting on and starts Handy's recording; press it
+        /// again to stop recording, and Handy pastes the words into the box.
+        /// </summary>
+        public string ReplyByVoice { get; set; } = "Ctrl+Alt+Space";
+
+        /// <summary>Opens the inbox of reads kept during quiet hours (shows the window first).</summary>
+        public string OpenInbox { get; set; } = "Ctrl+Alt+I";
+
         public static HotkeyBinding Default(string name) => name switch
         {
             nameof(ReadSelection) => new(ModifierKeys.Alt, Key.R),
@@ -31,6 +40,8 @@ namespace TextToSpeech.Hotkeys
             nameof(ReadRegionQuiet) => new(ModifierKeys.Alt, Key.O),
             nameof(PlayPause) => new(ModifierKeys.Alt, Key.Space),
             nameof(ClearAll) => new(ModifierKeys.Alt, Key.Delete),
+            nameof(ReplyByVoice) => new(ModifierKeys.Control | ModifierKeys.Alt, Key.Space),
+            nameof(OpenInbox) => new(ModifierKeys.Control | ModifierKeys.Alt, Key.I),
             _ => new(ModifierKeys.Control | ModifierKeys.Alt, Key.O),
         };
 
@@ -40,6 +51,8 @@ namespace TextToSpeech.Hotkeys
         public HotkeyBinding GetReadRegionQuiet() => Resolve(ReadRegionQuiet, nameof(ReadRegionQuiet));
         public HotkeyBinding GetPlayPause() => Resolve(PlayPause, nameof(PlayPause));
         public HotkeyBinding GetClearAll() => Resolve(ClearAll, nameof(ClearAll));
+        public HotkeyBinding GetReplyByVoice() => Resolve(ReplyByVoice, nameof(ReplyByVoice));
+        public HotkeyBinding GetOpenInbox() => Resolve(OpenInbox, nameof(OpenInbox));
         public HotkeyBinding GetReadRegion() => Resolve(ReadRegion, nameof(ReadRegion));
 
         private static HotkeyBinding Resolve(string text, string name) =>
@@ -59,7 +72,21 @@ namespace TextToSpeech.Hotkeys
                     return loaded;
                 }
             }
-            catch { /* corrupt file: fall back to defaults */ }
+            catch (JsonException ex)
+            {
+                // A corrupt file must not be silently overwritten by the next Save: keep a copy (unique name) and say so.
+                global::TextToSpeech.Core.Diagnostics.AppLog.Warn("hotkeys.json is not valid JSON; using defaults and keeping a copy", ex);
+                // Load never rewrites the file, so keep only the first copy rather than one per launch.
+                bool alreadyKept = Directory.EnumerateFiles(Path.GetDirectoryName(FilePath)!, Path.GetFileName(FilePath) + ".*.bad").Any();
+                if (!alreadyKept)
+                try { File.Copy(FilePath, FilePath + "." + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".bad", overwrite: false); }
+                catch (Exception copyEx) { global::TextToSpeech.Core.Diagnostics.AppLog.Warn("Could not keep a copy of the corrupt hotkeys.json: " + copyEx.GetType().Name); }
+            }
+            catch (Exception ex)
+            {
+                // Unreadable right now (for example another program has it open): defaults for this run, the file itself is left alone.
+                global::TextToSpeech.Core.Diagnostics.AppLog.Warn("Could not read hotkeys.json; using defaults", ex);
+            }
             return new();
         }
 
@@ -71,6 +98,10 @@ namespace TextToSpeech.Hotkeys
         {
             if (GetReadSelection() == GetReadSelectionAndShow())
                 ReadSelection = Default(nameof(ReadSelection)).ToString();
+            // The voice reply key used to default to Ctrl+Alt+V and was saved with the other keys. Move that exact old default to
+            // the new one (Ctrl+Alt+Space); any other key the user chose is left alone.
+            if (string.Equals(ReplyByVoice?.Trim(), "Ctrl+Alt+V", StringComparison.OrdinalIgnoreCase))
+                ReplyByVoice = Default(nameof(ReplyByVoice)).ToString();
         }
 
         // Relaxed escaping so '+' stays '+' (not +) and the file is easy to edit by hand.
@@ -84,10 +115,9 @@ namespace TextToSpeech.Hotkeys
         {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-                File.WriteAllText(FilePath, JsonSerializer.Serialize(this, WriteOptions));
+                global::TextToSpeech.Core.IO.AtomicFile.WriteAllText(FilePath, JsonSerializer.Serialize(this, WriteOptions));
             }
-            catch { /* best effort */ }
+            catch (Exception ex) { global::TextToSpeech.Core.Diagnostics.AppLog.Warn("Could not save hotkeys: " + ex.GetType().Name, ex); }
         }
     }
 }

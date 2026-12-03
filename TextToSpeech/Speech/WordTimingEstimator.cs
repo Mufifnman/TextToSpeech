@@ -16,6 +16,7 @@ namespace TextToSpeech.Speech
 
         private const double LeadingSilenceSeconds = 0.05; // GUESS: small pause most VITS/Kokoro clips start with
         private const double WeightPerWord = 1.5;          // every word costs something, even "a"
+        private const double SymbolWeight = 2.0;          // GUESS: a symbol inside a word that is spoken aloud, like "backslash"
         private const double PauseAfterComma = 3.0;        // ,;:
         private const double PauseAfterStop = 5.0;         // .!?
 
@@ -30,6 +31,8 @@ namespace TextToSpeech.Speech
             {
                 string w = matches[i].Value;
                 double weight = WeightPerWord + w.Count(char.IsLetterOrDigit);
+                // Paths, addresses and file names are read with their symbols spoken ("backslash", "dot", "dash"), which takes time.
+                weight += SymbolWeight * w.Take(w.Length - 1).Count(c => c is '\\' or '/' or '.' or '_' or ':' or '@' or '-' or '=' or '#');
                 char last = w[^1];
                 if (last is ',' or ';' or ':') weight += PauseAfterComma;
                 else if (last is '.' or '!' or '?') weight += PauseAfterStop;

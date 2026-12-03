@@ -24,8 +24,40 @@ namespace TextToSpeech.Api
         // Taken while the reader was on this session's text and playing: Release should carry on reading it.
         private readonly HashSet<string> resumeOnRelease = new();
 
-        public ReadingHost(ReadingController reading, IAppControl app, SessionStore? store = null)
+        // Sessions whose caller asked for the answers (expectsReply), and the answers nobody has taken yet.
+        private const int MaxReplies = 50;
+        private static readonly TimeSpan ReplyLifetime = TimeSpan.FromHours(4);
+        private readonly HashSet<string> replyExpecting = new();
+        private readonly List<ReplyDto> replies = new();
+        private long replySeq;
+
+        // ---- prewarm hints (a caller says what it is about to ask us to read) ----
+        private sealed class Hint
         {
+            public required IReadOnlyList<string> Texts { get; init; }
+            public DateTimeOffset Expires { get; init; }
+            public bool Confirmed { get; set; }
+        }
+
+        /// <summary>A hint nobody reads is dropped after this long, so nothing lingers.</summary>
+        public static readonly TimeSpan HintLife = TimeSpan.FromMinutes(2);
+
+        /// <summary>Only the first sentences of a hint are prepared, which keeps the work and memory small.</summary>
+        public const int MaxHintSentences = 8;
+
+        /// <summary>Only the start of a hint's text is looked at (a hint is for the next few sentences).</summary>
+        public const int MaxHintChars = 5000;
+
+        /// <summary>At most this many callers have a hint at once; a new caller beyond that pushes out the one that expires first.</summary>
+        public const int MaxHintCallers = 8;
+
+        private readonly Func<DateTimeOffset> now;
+        private readonly Dictionary<string, Hint> hints = new();
+        private int hintsSent, hintsConfirmed, hintsReplaced, hintsCancelled, hintsTimedOut;
+
+        public ReadingHost(ReadingController reading, IAppControl app, SessionStore? store = null, Func<DateTimeOffset>? now = null)
+        {
+            this.now = now ?? (() => DateTimeOffset.UtcNow);
             this.reading = reading;
             this.app = app;
             this.store = store ?? new SessionStore();
@@ -47,6 +79,8 @@ namespace TextToSpeech.Api
 
         private void OnCleared()
         {
+            hintsCancelled += hints.Values.Count(h => !h.Confirmed);
+            hints.Clear();   // the reading list was cleared, which also drops prepared audio
             foreach (var closed in store.CloseHandoffs("cleared"))
             {
                 resumeOnRelease.Remove(closed.HandoffId);
@@ -56,6 +90,7 @@ namespace TextToSpeech.Api
             {
                 store.Remove(s.Id);
             }
+            replyExpecting.Clear();
         }
 
         /// <summary>Call every few seconds (and it runs before each API call): restores text whose lease ran out.</summary>
@@ -69,6 +104,114 @@ namespace TextToSpeech.Api
                 Raise("handoff-expired", expired.Session.Id, expired.Reason);
             }
             store.Prune(id => doc.OwnerSentenceCount(id) > 0);
+            replyExpecting.RemoveWhere(id => doc.OwnerSentenceCount(id) == 0);
+
+            var current = now();
+            foreach (var (key, hint) in hints.Where(h => h.Value.Expires <= current).ToList())
+            {
+                hints.Remove(key);
+                if (!hint.Confirmed) hintsTimedOut++;
+                reading.PrewarmHint(key, Array.Empty<string>());
+            }
+        }
+
+        // ---------- prewarm hints ----------
+
+        private static string HintKey(string? agentId) => string.IsNullOrWhiteSpace(agentId) ? "default" : agentId!;
+
+        /// <summary>The sentences exactly as they would be handed to the speech engine if this text were read.</summary>
+        private IReadOnlyList<string> SpokenSentences(string text)
+        {
+            var scratch = new ReadingDocument();
+            scratch.AppendMarkdown(text, app.MarkdownEnabled, null);
+            return scratch.Sentences.Select(s => s.SpokenText).ToList();
+        }
+
+        public Task<PrewarmResponse> PrewarmAsync(PrewarmRequest request)
+        {
+            Tick();
+            string text = request.ApplyFilters == true ? app.ApplyFilters(request.Text!) : request.Text!;
+            bool cut = text.Length > MaxHintChars;
+            var sentences = SpokenSentences(cut ? text.Substring(0, MaxHintChars) : text);
+            if (cut && sentences.Count > 1)
+            {
+                sentences = sentences.Take(sentences.Count - 1).ToList();   // the last one may have been cut in the middle
+            }
+            var texts = sentences.Take(MaxHintSentences).ToList();
+            if (texts.Count == 0)
+            {
+                throw ApiException.BadRequest("There is no speakable text in the request.", "no_speakable_text");
+            }
+            string key = HintKey(request.Agent?.Id);
+            if (hints.TryGetValue(key, out var old) && !old.Confirmed) hintsReplaced++;   // replaced by this newer hint
+            if (!hints.ContainsKey(key) && hints.Count >= MaxHintCallers)
+            {
+                // Too many callers: the hint that would expire first goes (used ones before active ones).
+                var (evictKey, evicted) = hints.OrderByDescending(h => h.Value.Confirmed).ThenBy(h => h.Value.Expires).First();
+                hints.Remove(evictKey);
+                if (!evicted.Confirmed) hintsCancelled++;
+                reading.PrewarmHint(evictKey, Array.Empty<string>());
+            }
+            hints[key] = new Hint { Texts = texts, Expires = now() + HintLife };
+            hintsSent++;
+            reading.PrewarmHint(key, texts);
+            return Task.FromResult(PrewarmSnapshot());
+        }
+
+        public Task<PrewarmResponse> CancelPrewarmAsync(CancelPrewarmRequest request)
+        {
+            Tick();
+            string key = HintKey(request.Agent?.Id);
+            if (hints.Remove(key, out var hint))
+            {
+                if (!hint.Confirmed) hintsCancelled++;
+                reading.PrewarmHint(key, Array.Empty<string>());
+            }
+            return Task.FromResult(PrewarmSnapshot());
+        }
+
+        public Task<PrewarmResponse> GetPrewarmAsync()
+        {
+            Tick();
+            return Task.FromResult(PrewarmSnapshot());
+        }
+
+        private PrewarmResponse PrewarmSnapshot()
+        {
+            var current = now();
+            var list = hints.Select(h => new PrewarmHintDto(h.Key, h.Value.Confirmed ? "used" : "active", h.Value.Texts.Count,
+                Math.Max(0, (int)(h.Value.Expires - current).TotalSeconds))).ToList();
+            var audio = reading.LookAheadStats;
+            return new PrewarmResponse(list, new PrewarmStatsDto(hintsSent, hintsConfirmed, hintsReplaced, hintsCancelled, hintsTimedOut,
+                audio?.DemandsReady ?? 0, audio?.DemandsRunning ?? 0, audio?.DemandsFresh ?? 0, audio?.GuessesUsed ?? 0, audio?.GuessesWasted ?? 0));
+        }
+
+        /// <summary>
+        /// The real read arrived for a caller that sent a hint: confirmed when it starts with the hinted sentences
+        /// (the prepared audio is then used), otherwise the hint is replaced by this final version and its audio dropped.
+        /// Sentences the hint and the final text share are still reused either way.
+        /// </summary>
+        private void ResolveHint(string? agentId, string finalText)
+        {
+            string key = HintKey(agentId);
+            if (!hints.TryGetValue(key, out var hint) || hint.Confirmed) return;
+
+            var spoken = SpokenSentences(finalText);
+            bool matches = spoken.Count >= hint.Texts.Count && hint.Texts.Select((t, i) => spoken[i] == t).All(same => same);
+            if (matches)
+            {
+                hint.Confirmed = true;
+                hintsConfirmed++;
+            }
+            else
+            {
+                // Replaced by the final version: prepare its sentences instead (any shared with the old hint are reused),
+                // and keep the record only so the leftovers are cleared when it times out.
+                hintsReplaced++;
+                var finalSentences = spoken.Take(MaxHintSentences).ToList();
+                hints[key] = new Hint { Texts = finalSentences, Expires = now() + HintLife, Confirmed = true };
+                reading.PrewarmHint(key, finalSentences);
+            }
         }
 
         /// <summary>Sources (client names) of sessions whose remainder is currently taken.</summary>
@@ -90,8 +233,23 @@ namespace TextToSpeech.Api
         {
             VoiceDto? voice = reading.Voice is { } v ? new VoiceDto(v.Id, v.DisplayName, v.EngineName, v.IsNeural) : null;
             return new StatusDto(State(), voice, app.Rate, app.Volume, ActiveSession(), QueuedSessions(), app.Window, ApiRouter.ApiVersion,
-                PausedAtStatus(), PauseList(), reading.PlayAll);
+                PausedAtStatus(), PauseList(), reading.PlayAll, ReplyWaitingStatus());
         }
+
+        /// <summary>Set while reading waits at a question whose caller asked for the answer: the app can offer a reply box.</summary>
+        private ReplyWaitingDto? ReplyWaitingStatus()
+        {
+            var at = reading.PausedAt;
+            if (at?.Owner == null || !replyExpecting.Contains(at.Owner))
+            {
+                return null;
+            }
+            var all = doc.Pauses(at.Owner, pendingOnly: false);
+            int index = all.ToList().FindIndex(x => x.Sentence.Pause?.Id == at.Point.Id && x.Sentence.Owner == at.Owner);
+            return new ReplyWaitingDto(at.Owner, SourceOf(at.Owner), at.Point.Id, at.Point.Label, Math.Max(index, 0) + 1, all.Count);
+        }
+
+        private string SourceOf(string sessionId) => store.Sessions.FirstOrDefault(x => x.Id == sessionId)?.Source ?? "api";
 
         private PausedAtDto? PausedAtStatus()
         {
@@ -197,17 +355,17 @@ namespace TextToSpeech.Api
         public Task<SpeakResponse> SpeakAsync(SpeakRequest request)
         {
             Tick();
-            string mode = request.Mode ?? "queue";
+            var mode = SpeakModes.Parse(request.Mode);
             bool hadUnread = !doc.IsAtEnd;
 
-            if (mode == "if-idle" && (reading.IsPlaying || hadUnread))
+            if (mode == SpeakMode.IfIdle && (reading.IsPlaying || hadUnread))
             {
                 return Task.FromResult(new SpeakResponse("", 0, State(), 0, true));
             }
 
             if (request.ApplyFilters == true && request.Pauses is { Count: > 0 })
             {
-                throw ApiException.BadRequest("Filters change the text, so pause offsets would point at the wrong place. Use questions, or leave applyFilters off.", "pauses_with_filters");
+                throw ApiException.BadRequest("Filters change the text, so pause offsets would point at the wrong place. Leave applyFilters off when marking pauses.", "pauses_with_filters");
             }
             string text = request.ApplyFilters == true ? app.ApplyFilters(request.Text!) : request.Text!;
             var specs = new List<PauseSpec>();
@@ -218,18 +376,17 @@ namespace TextToSpeech.Api
                     specs.Add(new PauseSpec(string.IsNullOrWhiteSpace(p.Id) ? "m" + (specs.Count + 1) : p.Id!, p.Label, p.At ?? text.Length));
                 }
             }
-            if (request.Questions is { Count: > 0 })
+            if (request.ExpectsReply == true && specs.Count == 0)
             {
-                var withQuestions = QuestionList.Append(text, request.Questions);
-                text = withQuestions.Text;
-                specs.AddRange(withQuestions.Pauses);
+                throw ApiException.BadRequest("expectsReply needs pauses: the reply answers one of them.", "reply_needs_pause");
             }
+            ResolveHint(request.Agent?.Id, text);
             var session = store.Create(request.Source ?? "api", text);
 
             bool wasPlaying = reading.IsPlaying;
             int added;
             int queuePosition = 0;
-            if (mode == "interrupt")
+            if (mode == SpeakMode.Interrupt)
             {
                 if (wasPlaying)
                 {
@@ -246,18 +403,22 @@ namespace TextToSpeech.Api
             if (added == 0)
             {
                 store.Remove(session.Id);
-                if (mode == "interrupt" && wasPlaying) reading.Play();
+                if (mode == SpeakMode.Interrupt && wasPlaying) reading.Play();
                 throw ApiException.BadRequest("There is no speakable text in the request.", "no_speakable_text");
             }
             store.SyncText(session.Id, doc.OwnerText(session.Id), 0);
+            if (request.ExpectsReply == true)
+            {
+                replyExpecting.Add(session.Id);
+            }
             if (specs.Count > 0)
             {
-                // Each new set of questions starts with pausing on (unless the request or the setting says play all).
+                // Each new set of pause points starts with pausing on (unless the request or the setting says play all).
                 reading.PlayAll = request.PlayAll ?? app.PlayAllByDefault;
             }
 
             // queue: only start when nothing was waiting (a paused list stays paused). interrupt: always speak now.
-            if (mode == "interrupt" || !hadUnread)
+            if (mode == SpeakMode.Interrupt || !hadUnread)
             {
                 reading.Play();
             }
@@ -346,6 +507,92 @@ namespace TextToSpeech.Api
                 }
             }
             throw ApiException.NotFound($"No unanswered pause point '{pauseId}'.", "no_such_pause");
+        }
+
+        // ---------- replies ----------
+
+        public Task<ReplyDto> SubmitReplyAsync(ReplyRequest request)
+        {
+            Tick();
+            string text = request.Text?.Trim() ?? "";
+            if (text.Length == 0)
+            {
+                throw ApiException.BadRequest("text is required.");
+            }
+
+            string owner;
+            PausePoint point;
+            if (!string.IsNullOrEmpty(request.PauseId))
+            {
+                var matches = new List<Sentence>();
+                foreach (var (_, sentence) in doc.Pauses(request.SessionId, pendingOnly: true))
+                {
+                    if (sentence.Pause!.Id == request.PauseId && sentence.Owner != null && replyExpecting.Contains(sentence.Owner))
+                    {
+                        matches.Add(sentence);
+                    }
+                }
+                if (matches.Count == 0)
+                {
+                    throw ApiException.NotFound($"No unanswered question '{request.PauseId}' whose caller expects a reply.", "no_such_pause");
+                }
+                if (matches.Select(m => m.Owner).Distinct().Count() > 1)
+                {
+                    throw ApiException.Conflict("ambiguous_pause", $"Several sessions have an unanswered '{request.PauseId}'; give sessionId.");
+                }
+                owner = matches[0].Owner!;
+                point = matches[0].Pause!;
+            }
+            else
+            {
+                var at = reading.PausedAt;
+                if (at?.Owner == null || !replyExpecting.Contains(at.Owner))
+                {
+                    throw ApiException.Conflict("no_reply_expected", "No caller is waiting for a reply right now.");
+                }
+                owner = at.Owner;
+                point = at.Point;
+            }
+
+            var reply = new ReplyDto(++replySeq, owner, SourceOf(owner), point.Id, point.Label, text, DateTimeOffset.UtcNow);
+            replies.Add(reply);
+            if (replies.Count > MaxReplies)
+            {
+                replies.RemoveAt(0);
+            }
+            reading.MarkAnswered(point);   // the answer is given: reading carries on with the next question
+            Raise("reply", owner, point.Id);
+            Raise("pause-answered", owner, point.Id);
+            return Task.FromResult(reply);
+        }
+
+        private void DropOldReplies() => replies.RemoveAll(r => DateTimeOffset.UtcNow - r.At > ReplyLifetime);
+
+        private bool Matches(ReplyDto r, string? source, string? sessionId) =>
+            (source == null || r.Source == source) && (sessionId == null || r.SessionId == sessionId);
+
+        /// <summary>True when a reply for this source or session is waiting to be taken (does not remove it).</summary>
+        public bool HasReplies(string? source, string? sessionId)
+        {
+            DropOldReplies();
+            return replies.Any(r => Matches(r, source, sessionId));
+        }
+
+        public Task<RepliesResponse> GetRepliesAsync()
+        {
+            DropOldReplies();
+            return Task.FromResult(new RepliesResponse(replies.ToList()));
+        }
+
+        public Task<RepliesResponse> TakeRepliesAsync(TakeRepliesRequest request)
+        {
+            DropOldReplies();
+            var taken = replies.Where(r => Matches(r, request.Source, request.SessionId)).ToList();
+            foreach (var r in taken)
+            {
+                replies.Remove(r);
+            }
+            return Task.FromResult(new RepliesResponse(taken));
         }
 
         // ---------- voice, speed, volume ----------

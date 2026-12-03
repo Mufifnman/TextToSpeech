@@ -38,9 +38,14 @@ namespace TextToSpeech.Api.Arbitration
     }
 
     /// <summary>What the policy is judged against right now.</summary>
-    public sealed record PolicyContext(bool? HeadphonesConnected, TimeSpan TimeOfDay, DateTimeOffset Now, DateTimeOffset? MutedUntil);
+    /// <param name="QuietSkipped">The user chose "skip quiet hours for now": quiet hours do not apply until it is undone.</param>
+    public sealed record PolicyContext(bool? HeadphonesConnected, TimeSpan TimeOfDay, DateTimeOffset Now, DateTimeOffset? MutedUntil, bool QuietSkipped = false);
 
-    public sealed record PolicyDecision(bool MayRead, IReadOnlyList<string> Reasons);
+    public sealed record PolicyDecision(bool MayRead, IReadOnlyList<string> Reasons)
+    {
+        /// <summary>Quiet hours are one of the reasons (such reads are kept in the inbox instead of dropped).</summary>
+        public bool QuietHours { get; init; }
+    }
 
     public static class PolicyEvaluator
     {
@@ -53,7 +58,7 @@ namespace TextToSpeech.Api.Arbitration
             }
             if (ctx.MutedUntil.HasValue && ctx.MutedUntil.Value > ctx.Now)
             {
-                why.Add("Muted until " + ctx.MutedUntil.Value.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture) + ".");
+                why.Add("Muted until " + Clock(ctx.MutedUntil.Value.ToLocalTime().TimeOfDay) + ".");
             }
             if (policy.RequireHeadphones && ctx.HeadphonesConnected != true)
             {
@@ -61,12 +66,19 @@ namespace TextToSpeech.Api.Arbitration
                     ? "Headphones are required and the app cannot tell what the audio output is."
                     : "Headphones are required and the audio output is not headphones.");
             }
-            if (InQuietHours(policy, ctx.TimeOfDay))
+            bool quiet = !ctx.QuietSkipped && InQuietHours(policy, ctx.TimeOfDay);
+            if (quiet)
             {
-                why.Add("Quiet hours (" + policy.QuietFrom + " to " + policy.QuietTo + ").");
+                why.Add(TryParse(policy.QuietFrom, out var qf) && TryParse(policy.QuietTo, out var qt)
+                    ? "Quiet hours (" + Clock(qf) + " to " + Clock(qt) + ")."
+                    : "Quiet hours.");
             }
-            return new PolicyDecision(why.Count == 0, why);
+            return new PolicyDecision(why.Count == 0, why) { QuietHours = quiet };
         }
+
+        /// <summary>A time of day for people: 12-hour with AM or PM ("10:00 PM"). 24-hour times are never shown.</summary>
+        public static string Clock(TimeSpan t) =>
+            DateTime.Today.Add(t).ToString("h:mm tt", CultureInfo.InvariantCulture);
 
         public static bool InQuietHours(ReadPolicy policy, TimeSpan t)
         {
@@ -75,6 +87,20 @@ namespace TextToSpeech.Api.Arbitration
                 return false;
             }
             return from < to ? t >= from && t < to : t >= from || t < to;
+        }
+
+        /// <summary>
+        /// The next time quiet hours end after <paramref name="localNow"/> (local time), or null when quiet hours are not set.
+        /// Used to make "skip quiet hours for now" last until the current quiet window is over.
+        /// </summary>
+        public static DateTime? NextQuietEnd(ReadPolicy policy, DateTime localNow)
+        {
+            if (!TryParse(policy.QuietFrom, out var from) || !TryParse(policy.QuietTo, out var to) || from == to)
+            {
+                return null;
+            }
+            var end = localNow.Date + to;
+            return end > localNow ? end : end.AddDays(1);
         }
 
         private static bool TryParse(string? s, out TimeSpan value)

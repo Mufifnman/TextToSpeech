@@ -11,13 +11,14 @@ jobs:
     runs-on: windows-latest
 
     env:
-      Solution_Name: TextToSpeech.sln   # Replace with your solution name
+      Solution_Name: TextToSpeech.sln
 
     steps:
     - name: Checkout
       uses: actions/checkout@v4
       with:
         fetch-depth: 0
+        lfs: true   # tessdata/*.traineddata are Git LFS files; the build needs the real bytes
 
     # Install the .NET Core
     - name: Install .NET Core
@@ -29,6 +30,14 @@ jobs:
     - name: Setup MSBuild.exe
       uses: microsoft/setup-msbuild@v2
           
+    # Design decision 1: the app never detects questions. These identifiers must not come back.
+    - name: No question detection
+      shell: bash
+      run: |
+        if grep -rnE "QuestionList|DetectQuestion" --include=*.cs --include=*.xaml TextToSpeech TextToSpeech.Core TextToSpeech.Api; then
+          echo "Question detection identifiers found (see docs/design/design-decisions.md, decision 1)"; exit 1
+        fi
+
     # Restore NuGet packages
     - name: Restore NuGet packages
       run: dotnet restore $env:Solution_Name
@@ -37,15 +46,34 @@ jobs:
     - name: Build the application
       run: msbuild $env:Solution_Name /p:Configuration=Release
 
-    # Run the UI-free unit tests
-    - name: Test
+    # Run the unit tests. Core, filter and API tests need no UI; Windows.Tests skips the
+    # LocalOnly ones (they speak aloud or need voices downloaded on a dev PC).
+    # One command per step on purpose: in a PowerShell step only the LAST command's exit code
+    # decides whether the step fails, so several dotnet test lines in one step would hide failures.
+    - name: Test Core
       run: dotnet test TextToSpeech.Core.Tests/TextToSpeech.Core.Tests.csproj --configuration Release
 
-    # Upload build artifacts (the built executable files)
+    - name: Test filters and app logic
+      run: dotnet test TextToSpeech.Tests/TextToSpeech.Tests.csproj --configuration Release
+
+    - name: Test local API
+      run: dotnet test TextToSpeech.Api.Tests/TextToSpeech.Api.Tests.csproj --configuration Release
+
+    - name: Test Windows pieces
+      run: dotnet test TextToSpeech.Windows.Tests/TextToSpeech.Windows.Tests.csproj --configuration Release --filter "Category!=LocalOnly"
+
+    # The standalone rule engine has its own tests
+    - name: Test PlainRules
+      run: dotnet test PlainRules/PlainRules.sln --configuration Release
+
+    # Node client, CLI, MCP server and the Claude Code plugin
+    - name: Test Node integrations
+      run: node --test integrations/test/integration.test.mjs plugins/tts/test/plugin.test.mjs
+
+    # Upload only the app (not every test and library output)
     - name: Upload build artifacts
       uses: actions/upload-artifact@v4
       with:
-        name: Executable Files
-        path: |
-          **\bin\Release\**\*.exe
-          **\bin\Release\**\*.dll
+        name: TextToSpeech-app
+        path: TextToSpeech/bin/Release/
+        if-no-files-found: error

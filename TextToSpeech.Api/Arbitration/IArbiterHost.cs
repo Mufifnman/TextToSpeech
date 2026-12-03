@@ -19,6 +19,25 @@ namespace TextToSpeech.Api.Arbitration
         Task<PolicyResponse> MuteAsync(int minutes);
     }
 
+    /// <summary>The read-later inbox and "skip quiet hours for now". Call on the UI thread.</summary>
+    public interface IInboxHost
+    {
+        Task<InboxResponse> GetInboxAsync();
+
+        /// <summary>Removes one item (dismissed, or its sender saw it was answered). Not found is an error.</summary>
+        Task<InboxResponse> RemoveInboxAsync(string id);
+
+        Task<InboxResponse> ClearInboxAsync();
+
+        /// <summary>Reads one item now (the user asked), or every item oldest first when <paramref name="id"/> is null. Played items leave the inbox.</summary>
+        Task<InboxPlayResponse> PlayInboxAsync(string? id);
+
+        /// <summary>Quiet hours stop applying until they would normally end, or until resumed.</summary>
+        Task<PolicyResponse> SkipQuietHoursAsync();
+
+        Task<PolicyResponse> ResumeQuietHoursAsync();
+    }
+
     /// <summary>Facts about the machine the policy and focus tracking need. The app implements it with Windows APIs.</summary>
     public interface IEnvironmentProbe
     {

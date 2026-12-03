@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
+using TextToSpeech.Core.Diagnostics;
 
 namespace TextToSpeech.Api
 {
@@ -34,6 +35,12 @@ namespace TextToSpeech.Api
             this.token = token;
             this.runOnUi = runOnUi;
         }
+
+        /// <summary>
+        /// How long a client may take to send its request (headers are already in; this covers the body). A client that
+        /// stalls is dropped so it cannot hold a handler forever. Long polls and event streams are not affected.
+        /// </summary>
+        public TimeSpan RequestReadTimeout { get; set; } = TimeSpan.FromSeconds(10);
 
         public int Port { get; private set; }
         public bool IsRunning => listener?.IsListening == true;
@@ -102,7 +109,12 @@ namespace TextToSpeech.Api
         {
             try
             {
-                var request = await ReadRequestAsync(context.Request);
+                ApiRequest request;
+                using (var readDeadline = CancellationTokenSource.CreateLinkedTokenSource(stopping.Token))
+                {
+                    readDeadline.CancelAfter(RequestReadTimeout);
+                    request = await ReadRequestAsync(context.Request, readDeadline.Token);
+                }
                 if (request.Method == "GET" && request.Path.TrimEnd('/') == "/v1/events")
                 {
                     await StreamEventsAsync(context, request);
@@ -115,18 +127,75 @@ namespace TextToSpeech.Api
                     await WriteAsync(context.Response, denied);
                     return;
                 }
+                if (request.Method == "POST" && request.Path.TrimEnd('/') == "/v1/replies/take" && request.Body is { Length: <= ApiRouter.MaxBodyChars })
+                {
+                    await WaitForRepliesAsync(request);
+                }
                 var response = request.Body is { Length: > ApiRouter.MaxBodyChars }
                     ? ApiSecurity.Error(413, "too_large", "Request body is too large.")
                     : await runOnUi(() => router!.HandleAsync(request));
                 await WriteAsync(context.Response, response);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                // PRIVACY: type and route only. The message, query string and body can hold the text being read or the token.
+                string route = "?";
+                try { route = context.Request.HttpMethod + " " + context.Request.Url?.AbsolutePath; } catch (Exception) { /* request already gone */ }
+                if (!stopping.IsCancellationRequested) AppLog.Warn($"API request dropped ({route}): {ex.GetType().Name}");
                 try { context.Response.Abort(); } catch (Exception) { /* connection already gone */ }
             }
         }
 
-        private static async Task<ApiRequest> ReadRequestAsync(HttpListenerRequest req)
+        /// <summary>
+        /// Long poll for <c>POST /v1/replies/take</c> with <c>waitSeconds</c>: waits (without taking anything) until a reply
+        /// for the caller is there, the time is up or the app stops. The router then takes it once, so a reply is never
+        /// removed for a caller that has already gone.
+        /// </summary>
+        private async Task WaitForRepliesAsync(ApiRequest request)
+        {
+            string? source = null, sessionId = null;
+            int wait = 0;
+            try
+            {
+                using var body = JsonDocument.Parse(request.Body ?? "{}");
+                var root = body.RootElement;
+                if (root.TryGetProperty("waitSeconds", out var w) && w.TryGetInt32(out int seconds))
+                {
+                    wait = Math.Clamp(seconds, 0, ApiRouter.MaxWaitSeconds);
+                }
+                if (root.TryGetProperty("source", out var src) && src.ValueKind == JsonValueKind.String) source = src.GetString();
+                if (root.TryGetProperty("sessionId", out var sid) && sid.ValueKind == JsonValueKind.String) sessionId = sid.GetString();
+            }
+            catch (JsonException)
+            {
+                return;   // the router answers 400
+            }
+
+            var deadline = DateTime.UtcNow.AddSeconds(wait);
+            while (DateTime.UtcNow < deadline && !stopping.IsCancellationRequested)
+            {
+                bool has = false;
+                await runOnUi(() =>
+                {
+                    has = host.HasReplies(source, sessionId);
+                    return Task.FromResult(new ApiResponse(200, null));
+                });
+                if (has)
+                {
+                    return;
+                }
+                try
+                {
+                    await Task.Delay(500, stopping.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+            }
+        }
+
+        private static async Task<ApiRequest> ReadRequestAsync(HttpListenerRequest req, CancellationToken cancellationToken)
         {
             var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (string? key in req.Headers.AllKeys)
@@ -146,7 +215,11 @@ namespace TextToSpeech.Api
                 var sb = new StringBuilder();
                 while (sb.Length <= ApiRouter.MaxBodyChars)
                 {
-                    int n = await reader.ReadAsync(buffer, 0, buffer.Length);
+                    // HttpListener's request stream does not reliably honour a token mid-read, so stop WAITING for it instead
+                    // (the caller aborts the connection, which ends the read; its late failure is observed and ignored).
+                    var pending = reader.ReadAsync(buffer.AsMemory()).AsTask();
+                    _ = pending.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                    int n = await pending.WaitAsync(cancellationToken);
                     if (n == 0) break;
                     sb.Append(buffer, 0, n);
                 }

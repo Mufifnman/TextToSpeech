@@ -28,7 +28,7 @@ public class ThemeTests
         return dispatcher!;
     });
 
-    private static void RunSta(Action action)
+    internal static void RunSta(Action action)
     {
         Exception? failure = null;
         Ui.Value.Invoke(() =>
@@ -38,7 +38,7 @@ public class ThemeTests
         if (failure != null) throw new Exception("UI test failed: " + failure, failure);
     }
 
-    private static Application LoadStyles()
+    internal static Application LoadStyles()
     {
         var app = Application.Current ?? new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         if (app.Resources.MergedDictionaries.Count == 0)
@@ -142,7 +142,7 @@ public class ThemeTests
 public class OpacityTests
 {
 
-    private static void RunSta(Action action)
+    internal static void RunSta(Action action)
     {
         Exception? failure = null;
         var thread = new Thread(() =>
@@ -184,18 +184,13 @@ public class OpacityTests
 
 internal static class Sta
 {
-    public static void Run(Action action)
+    // Windows built by the tests need the app's styles (IconFont and others), which live in the one Application of the
+    // process, so these run on the same UI thread as ThemeTests with the styles loaded.
+    public static void Run(Action action) => ThemeTests.RunSta(() =>
     {
-        Exception? failure = null;
-        var thread = new Thread(() =>
-        {
-            try { action(); } catch (Exception ex) { failure = ex; }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-        if (failure != null) throw new Exception("STA test failed: " + failure, failure);
-    }
+        ThemeTests.LoadStyles();
+        action();
+    });
 }
 
 public class SettingsSectionTests

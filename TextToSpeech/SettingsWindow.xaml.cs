@@ -54,6 +54,8 @@ namespace TextToSpeech
             gapSlider.Value = Math.Clamp(settings.SentenceGapMs, SentencePacing.MinGapMs, SentencePacing.MaxGapMs);
             gapText.Text = (int)gapSlider.Value + " ms";
             gapSlider.ValueChanged += (_, _) => Changed();
+            chunkBox.IsChecked = settings.ChunkLongSentences;
+            chunkBox.Click += (_, _) => Changed();
             popupOpacitySlider.Value = Math.Round(settings.PopupOpacity * 100);
             popupOpacityText.Text = (int)popupOpacitySlider.Value + "%";
             popupOpacitySlider.ValueChanged += (_, _) => Changed();
@@ -69,10 +71,13 @@ namespace TextToSpeech
             popupPreviewText.FontSize = popupTextSizeSlider.Value;
             popupTextSizeText.Text = (int)popupTextSizeSlider.Value + " pt";
             popupTextSizeSlider.ValueChanged += (_, _) => Changed();
+            clearOnNextBox.IsChecked = settings.ClearOnNextRequest;
+            clearOnNextBox.Click += (_, _) => Changed();
             autoClearBox.IsChecked = settings.AutoClearAfterReading;
+            autoClearBox.IsEnabled = !settings.ClearOnNextRequest;
             autoClearSlider.Value = Math.Clamp(settings.AutoClearDelaySeconds, 1, 30);
             autoClearText.Text = (int)autoClearSlider.Value + " s";
-            autoClearSlider.IsEnabled = autoClearBox.IsChecked == true;
+            autoClearSlider.IsEnabled = autoClearBox.IsChecked == true && !settings.ClearOnNextRequest;
             autoClearBox.Click += (_, _) => Changed();
             autoClearSlider.ValueChanged += (_, _) => Changed();
             popupStaySlider.Value = Math.Clamp(settings.PopupStayOpenSeconds, 0, 120);
@@ -81,6 +86,10 @@ namespace TextToSpeech
             popupStaySlider.IsEnabled = popupAutoHideBox.IsChecked == true;
             markdownBox.IsChecked = settings.FormatMarkdown;
             playAllBox.IsChecked = settings.PlayAllByDefault;
+            rawBox.IsChecked = settings.ShowRawText;
+            rawBox.Click += (_, _) => Changed();
+            autoSendReplyBox.IsChecked = settings.AutoSendReply;
+            autoSendReplyBox.Click += (_, _) => Changed();
             markdownBox.Click += (_, _) => Changed();
             playAllBox.Click += (_, _) => Changed();
             mainTextSizeSlider.Value = Math.Clamp(settings.MainTextSize, 10, 40);
@@ -122,6 +131,7 @@ namespace TextToSpeech
             agentRulesButton.Visibility = settings.ApiEnabled ? Visibility.Visible : Visibility.Collapsed; // agents only exist through the local API
             popupAutoHideBox.IsEnabled = popupKeepBox.IsEnabled = popupUnfocusedBox.IsEnabled = showPopupBox.IsChecked == true;
             settings.SentenceGapMs = (int)Math.Round(gapSlider.Value);
+            settings.ChunkLongSentences = chunkBox.IsChecked == true;
             gapText.Text = settings.SentenceGapMs + " ms";
             settings.PopupOpacity = Math.Clamp(popupOpacitySlider.Value / 100.0, 0.3, 1.0);
             popupOpacityText.Text = (int)popupOpacitySlider.Value + "%";
@@ -138,13 +148,17 @@ namespace TextToSpeech
             popupStayText.Text = StayText(settings.PopupStayOpenSeconds);
             popupStaySlider.IsEnabled = popupAutoHideBox.IsChecked == true;
             settings.FormatMarkdown = markdownBox.IsChecked == true;
+            settings.ShowRawText = rawBox.IsChecked == true;
             settings.PlayAllByDefault = playAllBox.IsChecked == true;
+            settings.AutoSendReply = autoSendReplyBox.IsChecked == true;
             settings.MainTextSize = mainTextSizeSlider.Value;
             mainTextSizeText.Text = (int)mainTextSizeSlider.Value + " pt";
+            settings.ClearOnNextRequest = clearOnNextBox.IsChecked == true;
+            autoClearBox.IsEnabled = !settings.ClearOnNextRequest;
             settings.AutoClearAfterReading = autoClearBox.IsChecked == true;
             settings.AutoClearDelaySeconds = (int)autoClearSlider.Value;
             autoClearText.Text = settings.AutoClearDelaySeconds + " s";
-            autoClearSlider.IsEnabled = settings.AutoClearAfterReading;
+            autoClearSlider.IsEnabled = settings.AutoClearAfterReading && !settings.ClearOnNextRequest;
             settings.Save();
             onChanged();
             ShowApiInfo();
@@ -224,7 +238,7 @@ namespace TextToSpeech
         }
 
         // ---- hotkeys ----
-        private IEnumerable<TextBox> HotkeyBoxes() => new[] { readBox, readShowBox, summonBox, regionBox, regionQuietBox, playPauseBox, clearBox };
+        private IEnumerable<TextBox> HotkeyBoxes() => new[] { readBox, readShowBox, summonBox, regionBox, regionQuietBox, playPauseBox, clearBox, replyBox, inboxBox };
 
         private HotkeyBinding GetBinding(string name) => name switch
         {
@@ -234,6 +248,8 @@ namespace TextToSpeech
             nameof(HotkeySettings.ReadRegionQuiet) => hotkeys.GetReadRegionQuiet(),
             nameof(HotkeySettings.PlayPause) => hotkeys.GetPlayPause(),
             nameof(HotkeySettings.ClearAll) => hotkeys.GetClearAll(),
+            nameof(HotkeySettings.ReplyByVoice) => hotkeys.GetReplyByVoice(),
+            nameof(HotkeySettings.OpenInbox) => hotkeys.GetOpenInbox(),
             _ => hotkeys.GetReadRegion(),
         };
 
@@ -248,6 +264,8 @@ namespace TextToSpeech
                 case nameof(HotkeySettings.ReadRegionQuiet): hotkeys.ReadRegionQuiet = text; break;
                 case nameof(HotkeySettings.PlayPause): hotkeys.PlayPause = text; break;
                 case nameof(HotkeySettings.ClearAll): hotkeys.ClearAll = text; break;
+                case nameof(HotkeySettings.ReplyByVoice): hotkeys.ReplyByVoice = text; break;
+                case nameof(HotkeySettings.OpenInbox): hotkeys.OpenInbox = text; break;
                 default: hotkeys.ReadRegion = text; break;
             }
         }

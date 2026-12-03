@@ -1,4 +1,4 @@
-﻿using System.Drawing;
+using System.Drawing;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
@@ -45,6 +45,9 @@ namespace TextToSpeech
         {
             this.FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
             InitializeComponent();
+            // Remember how the keyboard focus got where it is: a mouse click on a button must not leave Space and the arrows
+            // pressing that button (Space keeps meaning play/pause); Tab/arrow navigation to a control keeps them for the control.
+            AddHandler(UIElement.PreviewMouseDownEvent, new MouseButtonEventHandler((_, _) => keyboardNavigating = false), true);
 
             reading = new ReadingController(
                 document,
@@ -61,6 +64,8 @@ namespace TextToSpeech
             document.ContentChanged += (_, _) => UpdatePlayAllButton();
             reading.PlayAll = settings.PlayAllByDefault;
             __ReadListDisplay__.TextSize = Math.Clamp(settings.MainTextSize, 10, 40);
+            __ReadListDisplay__.ShowRaw = settings.ShowRawText;
+            __ReadListDisplay__.LineClicked += (first, last) => reading.PlayRange(first, last);
             __ReadListDisplay__.ZoomRequested += step => SetMainTextSize(settings.MainTextSize + step);
             reading.SentenceStarting += OnSentenceStarting;
             autoClearTimer.Tick += AutoClearTick;
@@ -139,7 +144,16 @@ namespace TextToSpeech
 
         private void SetupShell()
         {
-            api = new LocalApiService(reading, BuildAppControl(), Dispatcher, () => settings.ToReadPolicy());
+            // Reads that arrive during quiet hours are kept here (and saved to disk unless that is switched off).
+            var inbox = new global::TextToSpeech.Api.Arbitration.QuietInbox(settings.AgentInboxOnDisk ? InboxStorage.Load() : null,
+                items => { if (settings.AgentInboxOnDisk) InboxStorage.Save(items); });
+            api = new LocalApiService(reading, BuildAppControl(), Dispatcher, () => settings.ToReadPolicy(), inbox);
+            api.Agents.InboxExpiry = () => settings.AgentInboxExpiryDays > 0 ? TimeSpan.FromDays(settings.AgentInboxExpiryDays) : null;
+            inboxView = new InboxView(inboxList, api.Agents, message => statusText.Text = message);
+            inbox.Changed += UpdateInboxUi;
+            inboxTimer.Interval = TimeSpan.FromSeconds(2);
+            inboxTimer.Tick += (_, _) => InboxTick();
+            inboxTimer.Start();
             api.Host.Event += e => { if (e.Type.StartsWith("handoff")) RefreshPopup(); };
 
             tray = new TrayIcon(new TrayActions(
@@ -150,21 +164,87 @@ namespace TextToSpeech
                 Stop: () => reading.Pause(),
                 SetShowPopup: on => { settings.ShowReadingPopup = on; settings.Save(); ApplyShellSettings(); },
                 SetStartWithWindows: on => { settings.StartWithWindows = on; settings.Save(); ApplyShellSettings(); },
+                OpenInbox: OpenInbox,
+                ToggleQuietSkip: ToggleQuietSkip,
                 Exit: App.ExitApp),
                 settings.ShowReadingPopup, settings.StartWithWindows);
 
             ApplyShellSettings();
             UpdateFullWindowShown();
+            UpdateInboxUi();
+        }
+
+        // ---- inbox: reads kept during quiet hours ----
+        readonly System.Windows.Threading.DispatcherTimer inboxTimer = new();
+        readonly global::TextToSpeech.Api.Arbitration.InboxNotifier inboxNotifier = new();
+        InboxView? inboxView;
+
+        /// <summary>Opens the full window with the inbox list showing (tray item and hotkey).</summary>
+        private void OpenInbox()
+        {
+            ShowFullWindow();
+            Dispatcher.BeginInvoke(new Action(() => { inboxView?.Render(); inboxPopup.IsOpen = true; }), System.Windows.Threading.DispatcherPriority.Background);
+        }
+
+        private void InboxButton_Click(object sender, RoutedEventArgs e)
+        {
+            inboxView?.Render();
+            inboxPopup.IsOpen = true;
+        }
+
+        private void ToggleQuietSkip()
+        {
+            if (api == null) return;
+            try
+            {
+                if (api.Agents.QuietSkipped) api.Agents.ResumeQuietHoursAsync().GetAwaiter().GetResult();
+                else api.Agents.SkipQuietHoursAsync().GetAwaiter().GetResult();
+            }
+            catch (ApiException ex)
+            {
+                tray?.ShowHint("Quiet hours", ex.Message);
+            }
+            UpdateInboxUi();
+        }
+
+        /// <summary>Refreshes the count on the button, the tray tooltip and menu, and the list when it is open.</summary>
+        private void UpdateInboxUi()
+        {
+            UpdateInboxCount();
+            if (inboxPopup.IsOpen) inboxView?.Render();   // only on a real change: redrawing under the mouse would lose clicks
+        }
+
+        private void UpdateInboxCount()
+        {
+            if (api == null) return;
+            int waiting = api.Agents.Inbox.Count;
+            inboxCountText.Text = waiting == 0 ? "" : waiting.ToString();
+            tray?.SetInbox(waiting, api.Agents.QuietSkipped);
+        }
+
+        /// <summary>Every two seconds: drop expired items (if expiry is on) and ping once when the user is back after quiet hours.</summary>
+        private void InboxTick()
+        {
+            if (api == null) return;
+            api.Agents.Inbox.ExpireOlderThan(settings.AgentInboxExpiryDays > 0 ? TimeSpan.FromDays(settings.AgentInboxExpiryDays) : null);
+            if (inboxNotifier.ShouldNotify(api.Agents.Inbox.Count, api.Agents.QuietHoursNow, UserIdle.Current()))
+            {
+                System.Media.SystemSounds.Asterisk.Play();
+                int n = api.Agents.Inbox.Count;
+                tray?.ShowHint(n == 1 ? "1 read waiting" : n + " reads waiting", "Open the inbox from the tray icon or with " + hotkeySettings.GetOpenInbox() + ".");
+            }
+            UpdateInboxCount();   // the skip-quiet state can end by itself, so the tray text is refreshed too
         }
 
         /// <summary>Applies the tray, popup, start-with-Windows and local API settings (also called when Settings changes).</summary>
         private void ApplyShellSettings()
         {
+            reading.ClearOnNewText = settings.ClearOnNextRequest;
             popupPolicy.Enabled = settings.ShowReadingPopup;
             popupPolicy.AutoHide = settings.PopupAutoHide;
             popupPolicy.KeepOpenWhenPaused = settings.PopupKeepOpenWhenPaused;
             // The popup never goes before the text clears: it lingers for the longer of the auto-clear delay and "stay open".
-            int linger = Math.Max(settings.AutoClearAfterReading ? Math.Clamp(settings.AutoClearDelaySeconds, 1, 60) : 0, Math.Clamp(settings.PopupStayOpenSeconds, 0, 120));
+            int linger = Math.Max(settings.AutoClearAfterReading || settings.ClearOnNextRequest ? Math.Clamp(settings.AutoClearDelaySeconds, 1, 60) : 0, Math.Clamp(settings.PopupStayOpenSeconds, 0, 120));
             popupPolicy.Linger = linger > 0 ? TimeSpan.FromSeconds(linger) : PopupPolicy.Grace;
             popupPolicy.ShowWhenWindowUnfocused = settings.ShowPopupWhenWindowUnfocused;
             StartupRegistration.Apply(settings.StartWithWindows);
@@ -192,7 +272,8 @@ namespace TextToSpeech
             }
             catch (Exception ex)
             {
-                statusText.Text = "Local API: " + ex.Message;
+                global::TextToSpeech.Core.Diagnostics.AppLog.Warn("Local API could not start", ex);
+                statusText.Text = "The local API could not start. Details are in the log.";
             }
         }
 
@@ -277,8 +358,18 @@ namespace TextToSpeech
                 }
                 p.SetPlaying(playing);
                 p.SetPlayAll(HasPausePoints(), reading.PlayAll);
+                p.SetRaw(HasFormatting(), rawView);
                 p.SetPreview(previewingPopup);
+                p.SetAutoSend(settings.AutoSendReply);
                 p.ShowPopup();
+                if (p.IsReplyOpen)
+                {
+                    // The question moved on, or was answered another way (Play, Clear): follow it, or close the box.
+                    // Between two pause points reading is speaking and nothing waits: keep the box (and what was dictated) then.
+                    var waiting = api?.Host.Snapshot().ReplyWaiting;
+                    if (waiting != null) p.SetReplyPrompt(ReplyPrompt(waiting));
+                    else if (!playing) EndReply(p);
+                }
             }
             else
             {
@@ -290,6 +381,153 @@ namespace TextToSpeech
                 popupTimer.Interval = wait + TimeSpan.FromMilliseconds(50);
                 popupTimer.Start();
             }
+        }
+
+        // ---- voice replies: the reply box in the popup, and Handy's recording ----
+        private bool handyRecording;
+        private string replyPrompt = "";
+        private readonly DictationSubmitGate submitGate = new();
+        private readonly System.Windows.Threading.DispatcherTimer submitTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
+
+        private static string ReplyPrompt(ReplyWaitingDto waiting) =>
+            string.IsNullOrWhiteSpace(waiting.Label) ? "Reply to " + waiting.Source : "Reply to " + waiting.Source + ": " + waiting.Label;
+
+        /// <summary>
+        /// The reply hotkey. First press: opens the reply box for the question a program is waiting on and starts Handy.
+        /// Second press: stops Handy, waits for what it heard to land in the box, and sends the reply (Enter still works at any
+        /// time). If Handy was not recording, the second press just sends what is in the box. Nothing is typed into any other window.
+        /// </summary>
+        private void ReplyHotkey()
+        {
+            if (popup is { IsReplyOpen: true } open)
+            {
+                if (!handyRecording)
+                {
+                    open.SubmitReply();
+                    return;
+                }
+                if (!ToggleHandy())
+                {
+                    open.SetReplyPrompt(replyPrompt + "  (could not stop Handy: press its own key, then Enter)");
+                    return;
+                }
+                handyRecording = false;
+                open.SetReplyPrompt(replyPrompt + "  (finishing dictation...)");
+                submitGate.Begin(DateTimeOffset.UtcNow, open.ReplyText);
+                submitTimer.Tick -= SubmitTimerTick;
+                submitTimer.Tick += SubmitTimerTick;
+                submitTimer.Start();
+                return;
+            }
+            var waiting = api?.Host.Snapshot().ReplyWaiting;
+            if (waiting == null)
+            {
+                statusText.Text = api == null || !api.IsRunning
+                    ? "Voice reply: the local API is off (Settings, Tray and background)."
+                    : "Nothing is waiting for a reply.";
+                return;
+            }
+            popupPolicy.KeepForReply = true;
+            replyPrompt = ReplyPrompt(waiting);
+            var p = popup ??= CreatePopup();
+            p.ShowPopup();
+            p.OpenReply(replyPrompt);
+            handyRecording = ToggleHandy();
+            if (!handyRecording)
+            {
+                p.SetReplyPrompt(ReplyPrompt(waiting) + "  (start Handy yourself, or type)");
+            }
+        }
+
+        private void SubmitTimerTick(object? sender, EventArgs e)
+        {
+            if (popup is not { IsReplyOpen: true } open)
+            {
+                submitGate.Cancel();
+                submitTimer.Stop();
+                return;
+            }
+            switch (submitGate.Poll(DateTimeOffset.UtcNow, open.ReplyText))
+            {
+                case DictationStep.Submit:
+                    submitTimer.Stop();
+                    open.SubmitReply();
+                    break;
+                case DictationStep.GiveUp:
+                    submitTimer.Stop();
+                    open.SetReplyPrompt(replyPrompt + "  (nothing was heard: type, or press the key to try again)");
+                    break;
+            }
+        }
+
+        /// <summary>Sends the typed or dictated text to the caller that asked, and closes the box.</summary>
+        private void SendReply(string text)
+        {
+            try
+            {
+                api!.Host.SubmitReplyAsync(new ReplyRequest(text, null, null)).GetAwaiter().GetResult();
+            }
+            catch (ApiException ex)
+            {
+                popup?.SetReplyPrompt("Not sent: " + ex.Message);
+                statusText.Text = "Voice reply not sent: " + ex.Message;
+                if (ex.Code == "no_reply_expected" && popup != null) EndReply(popup);
+                return;
+            }
+            if (popup != null) EndReply(popup);
+        }
+
+        private void EndReply(ReadingPopupWindow p)
+        {
+            submitGate.Cancel();
+            submitTimer.Stop();
+            if (handyRecording)
+            {
+                RunHandy("--cancel");   // still recording: throw the recording away, so nothing is pasted into another window
+                handyRecording = false;
+            }
+            p.CloseReply();
+            popupPolicy.KeepForReply = false;
+            RefreshPopup();
+        }
+
+        /// <summary>Starts or stops Handy's recording with its own command line. False when Handy could not be found or started.</summary>
+        private bool ToggleHandy() => RunHandy("--toggle-transcription");
+
+        private bool RunHandy(string argument)
+        {
+            string? exe = FindHandy();
+            if (exe == null)
+            {
+                statusText.Text = "Handy.exe not found: press Handy's own key, or set HandyPath in the app settings file.";
+                return false;
+            }
+            try
+            {
+                using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, argument)
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                });
+                return true;
+            }
+            catch (Exception ex)
+            {
+                global::TextToSpeech.Core.Diagnostics.AppLog.Warn("Could not start Handy", ex);
+                statusText.Text = "Could not start Handy. Details are in the log.";
+                return false;
+            }
+        }
+
+        private string? FindHandy()
+        {
+            var candidates = new List<string>();
+            if (!string.IsNullOrWhiteSpace(settings.HandyPath)) candidates.Add(settings.HandyPath);
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            candidates.Add(System.IO.Path.Combine(local, "Handy", "handy.exe"));
+            candidates.Add(System.IO.Path.Combine(local, "Programs", "Handy", "handy.exe"));
+            candidates.Add(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Handy", "handy.exe"));
+            return candidates.FirstOrDefault(System.IO.File.Exists);
         }
 
         private readonly System.Windows.Threading.DispatcherTimer resizeHoldTimer = new() { Interval = TimeSpan.FromSeconds(3) };
@@ -317,7 +555,12 @@ namespace TextToSpeech
                 OpenFullWindow: ShowFullWindow,
                 Dismiss: () => { popupPolicy.Dismiss(); RefreshPopup(); },
                 TakeBack: () => { api?.Host.ReleaseAllHandoffs(); RefreshPopup(); },
-                TogglePlayAll: TogglePlayAll));
+                TogglePlayAll: TogglePlayAll,
+                PlayLine: (first, last) => reading.PlayRange(first, last),
+                ToggleRaw: ToggleRawView,
+                SendReply: SendReply,
+                CancelReply: () => { if (popup != null) EndReply(popup); }));
+            p.SetAutoSend(settings.AutoSendReply);
             p.SetPanelOpacity(Math.Clamp(settings.PopupOpacity, 0.3, 1.0));
             p.SetTextSize(settings.PopupTextSize);
             p.SetMaxSize(settings.PopupMaxWidth, settings.PopupMaxHeight);
@@ -499,7 +742,8 @@ namespace TextToSpeech
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "Could not open the filters folder: " + ex.Message, "Filters", MessageBoxButton.OK, MessageBoxImage.Warning);
+                global::TextToSpeech.Core.Diagnostics.AppLog.Warn("Could not open the filters folder", ex);
+                MessageBox.Show(this, "Could not open the filters folder. Details are in the log.", "Filters", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
@@ -543,6 +787,10 @@ namespace TextToSpeech
                 failed.Add(hotkeySettings.GetPlayPause().ToString());
             if (!hotkeys.Register(hotkeySettings.GetClearAll(), () => ClearList()))
                 failed.Add(hotkeySettings.GetClearAll().ToString());
+            if (!hotkeys.Register(hotkeySettings.GetReplyByVoice(), ReplyHotkey))
+                failed.Add(hotkeySettings.GetReplyByVoice().ToString());
+            if (!hotkeys.Register(hotkeySettings.GetOpenInbox(), OpenInbox))
+                failed.Add(hotkeySettings.GetOpenInbox().ToString());
             if (failed.Count > 0)
             {
                 Title = "Text to Speech (hotkey in use by another app: " + string.Join(", ", failed) + ")";
@@ -729,7 +977,7 @@ namespace TextToSpeech
         private void ScheduleAutoClear()
         {
             autoClearTimer.Stop();
-            if (!settings.AutoClearAfterReading) return;
+            if (settings.ClearOnNextRequest || !settings.AutoClearAfterReading) return;
             autoClearTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(settings.AutoClearDelaySeconds, 1, 60));
             autoClearTimer.Start();
         }
@@ -738,7 +986,7 @@ namespace TextToSpeech
         {
             autoClearTimer.Stop();
             // New text or a new read in the meantime cancels the clear.
-            if (settings.AutoClearAfterReading && !reading.IsPlaying && document.IsAtEnd && reading.PausedAt == null) reading.Clear();
+            if (!settings.ClearOnNextRequest && settings.AutoClearAfterReading && !reading.IsPlaying && document.IsAtEnd && reading.PausedAt == null && !reading.ClearHeld) reading.Clear();
         }
 
         private void OnReadingFinished()
@@ -786,6 +1034,19 @@ namespace TextToSpeech
 
         private void ClearList(object? sender = null, RoutedEventArgs? e = null) => reading.Clear();
 
+        private bool rawView => settings.ShowRawText;
+
+        private bool HasFormatting() => document.Sentences.Any(s => s.Format != null);
+
+        /// <summary>The popup's raw text button: flips between the laid-out view and the original text with its symbols.</summary>
+        private void ToggleRawView()
+        {
+            settings.ShowRawText = !settings.ShowRawText;   // remembered between runs
+            settings.Save();
+            __ReadListDisplay__.ShowRaw = settings.ShowRawText;
+            RefreshPopup();
+        }
+
         private bool HasPausePoints() => document.Pauses(null, pendingOnly: false).Count > 0;
 
         /// <summary>The Play all button: read through the marked questions without stopping (and carry on if waiting at one).</summary>
@@ -812,9 +1073,10 @@ namespace TextToSpeech
                 : System.Windows.SystemColors.ControlBrush;
             playAllLabel.Text = reading.PlayAll && has ? "Play all: on" : "Play all";
             playAllButton.ToolTip = reading.PlayAll
-                ? "Play all is on: reading does not stop at questions. Click to stop at each question again."
-                : "Stops after each question. Click to read straight through without stopping.";
+                ? "Play all is on: reading does not pause at marked pauses. Click to pause at each one again."
+                : "Pauses at each pause a program marked. Click to read straight through without pausing.";
             popup?.SetPlayAll(has, reading.PlayAll);
+            popup?.SetRaw(HasFormatting(), rawView);
         }
 
         private void SetMainTextSize(double size)
@@ -965,7 +1227,9 @@ namespace TextToSpeech
         private void ApplyWindowSettings()
         {
             reading.GapMs = settings.SentenceGapMs;
+            catalog.Neural.ChunkLongSentences = settings.ChunkLongSentences;
             __ReadListDisplay__.TextSize = Math.Clamp(settings.MainTextSize, 10, 40);
+            __ReadListDisplay__.ShowRaw = settings.ShowRawText;
             Opacity = Math.Clamp(settings.WindowOpacity, 0.3, 1.0);
             double popup = Math.Clamp(settings.PopupOpacity, 0.3, 1.0);
             if (speedPopup.Child is UIElement speedPanel) speedPanel.Opacity = popup;
@@ -1065,17 +1329,32 @@ namespace TextToSpeech
 
         /// <summary>
         /// Keyboard shortcuts. Handled in the preview (tunnelling) event so a focused button
-        /// never also "clicks" on Space, which is what stopped the old hotkey from working.
+        /// does not also "click" on Space while reading has the keyboard. When the user has Tabbed to a button, slider
+        /// or drop-down, that control keeps Space and the arrows (so Stop and Skip work from the keyboard); a mouse click
+        /// puts the keyboard back with reading (Space plays or pauses again) until the next Tab.
         ///   Space                  play / pause (unless typing in the text box)
         ///   Ctrl+Space             play / pause, even while typing
         ///   Left / Right           rewind / skip (unless typing in the text box)
         ///   Ctrl+Left / Ctrl+Right rewind / skip, even while typing
         /// </summary>
+        private bool keyboardNavigating;
+
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
             raise.UserInteracted();
+            if (e.Key == Key.Tab) keyboardNavigating = true;
             bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
-            bool typing = Keyboard.FocusedElement is TextBox && !ctrl;
+            // Escape stops reading, but never while typing or while a drop-down is using it to close.
+            if (e.Key == Key.Escape && !ctrl && Keyboard.FocusedElement is not (TextBox or ComboBox or ComboBoxItem))
+            {
+                StopRead();
+                e.Handled = true;
+                return;
+            }
+            // Typing in the text box, or working a focused button, slider or drop-down: Space and the arrows belong to that control
+            // (Space presses the focused button, so Stop and Skip work from the keyboard). Ctrl+Space and Ctrl+arrows still reach reading.
+            bool typing = !ctrl && (Keyboard.FocusedElement is TextBox
+                || (keyboardNavigating && Keyboard.FocusedElement is System.Windows.Controls.Primitives.ButtonBase or Slider or ComboBox));
             if (typing)
             {
                 return;

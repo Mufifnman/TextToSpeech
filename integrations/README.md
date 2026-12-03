@@ -18,12 +18,11 @@ node integrations/cli/tts.mjs replace <session> --handoff <id> --text "New rest 
 
 `tts.mjs` with no arguments prints every command.
 
-Questions that reading waits at (the app never decides what is a question, the caller passes them):
+Optional pause points (a caller marks a spot in the text where reading waits; the app never detects or adds them). Over HTTP, `POST /v1/speak` takes `pauses`; from the CLI:
 
 ```
-node integrations/cli/tts.mjs say --question "Which branch?" --question "Add tests?" "Done with the parser."
-node integrations/cli/tts.mjs next                 # continue after the question reading is waiting at
-node integrations/cli/tts.mjs answered q2          # skip a question that is already answered
+node integrations/cli/tts.mjs next                 # continue after the pause point reading is waiting at
+node integrations/cli/tts.mjs answered m1          # skip a pause point that is already answered
 ```
 
 See `docs/design/markdown-and-question-pauses.md` for the API fields.
@@ -42,6 +41,13 @@ claude mcp add text-to-speech -- node C:/Git/TextToSpeech/integrations/mcp/tts-m
 
 Tools: `speak`, `pause`, `resume`, `skip`, `back`, `stop`, `clear`, `status`, `list_voices`, `set_voice`, `set_rate`,
 `set_volume`, `take_remainder`, `replace_remainder`, `release_remainder`, `peek_session`.
+
+## Voice replies
+
+Pass `expectsReply` with your pause points (MCP `speak`, or `tts say --expects-reply`; put the question in the pause label if you want it shown) and the user can answer
+by voice: the hotkey (Ctrl+Alt+Space) opens a reply box in the app popup and starts Handy, and pressing it again stops the dictation and sends the reply (Enter works too); the words go to the app, not into
+another window. Receive them with the MCP tool `wait_for_reply`, or `tts replies --wait 60`. Answers that arrive after the
+turn ended are added to the user's next prompt by the plugin. See `docs/design/voice-replies.md`.
 
 ## Environment variables
 

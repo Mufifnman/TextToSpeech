@@ -19,6 +19,8 @@ namespace TextToSpeech.Core.Tests
         public Exception? FailNext { get; set; }
         public IReadOnlyList<string> LastUpcoming { get; private set; } = Array.Empty<string>();
         public int ClearUpcomingCalls { get; private set; }
+        public List<string> ResumeGuesses { get; } = new();
+        public void PrepareResume(string text, VoiceInfo? voice, int rate) => ResumeGuesses.Add(text);
 
         public string Name => "Fake";
         public IReadOnlyList<VoiceInfo> GetVoices() => Array.Empty<VoiceInfo>();
@@ -141,6 +143,27 @@ namespace TextToSpeech.Core.Tests
         }
 
         [Fact]
+        public void Pause_TellsTheEngineWhatWillProbablyBeReadNext_SoItCanPrepareIt()
+        {
+            var rig = new Rig("One two three four.");
+            rig.Controller.Play();
+            rig.Engine.Calls[0].OnWord!(new WordBoundary(8, 5));   // engine reached "three"
+
+            rig.Controller.Pause();
+
+            Assert.Equal(new[] { "three four." }, rig.Engine.ResumeGuesses);
+        }
+
+        [Fact]
+        public void TheEngineIsToldAboutSeveralUpcomingSentences()
+        {
+            var rig = new Rig("One. Two. Three. Four. Five. Six. Seven. Eight.");
+            rig.Controller.Play();
+
+            Assert.Equal(ReadingController.UpcomingSentences, rig.Engine.LastUpcoming.Count);
+        }
+
+        [Fact]
         public void PausingDuringTheGap_ResumesAtTheNextSentence_NotTheOneJustRead()
         {
             var rig = new Rig("One two. Three four.");
@@ -206,7 +229,8 @@ namespace TextToSpeech.Core.Tests
             Assert.Equal(Windows, fellBackTo);
             Assert.Equal(Windows, rig.Controller.Voice);
             Assert.Equal("One two.", rig.FallbackEngine.Calls.Single().Text);
-            Assert.Contains("model missing", rig.Notices.Single());
+            Assert.Contains("is reading instead", rig.Notices.Single());
+            Assert.DoesNotContain("model missing", rig.Notices.Single());   // the raw error text can echo what was read: it goes to the log only
         }
 
         [Fact]
@@ -218,7 +242,8 @@ namespace TextToSpeech.Core.Tests
             rig.Controller.Play();
 
             Assert.False(rig.Controller.IsPlaying);
-            Assert.Contains("no audio device", rig.Notices.Single());
+            Assert.Contains("voice could not read that", rig.Notices.Single());
+            Assert.DoesNotContain("no audio device", rig.Notices.Single());
         }
 
         [Fact]
@@ -227,7 +252,7 @@ namespace TextToSpeech.Core.Tests
             var rig = new Rig("One. Two. Three. Four.");
             rig.Controller.Play();
 
-            Assert.Equal(new[] { "Two.", "Three." }, rig.Engine.LastUpcoming);
+            Assert.Equal(new[] { "Two.", "Three.", "Four." }, rig.Engine.LastUpcoming);   // up to UpcomingSentences, fewer at the end
         }
 
         [Fact]

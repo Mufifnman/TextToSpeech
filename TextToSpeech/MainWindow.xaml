@@ -64,7 +64,6 @@
             <Setter Property="Padding" Value="6,0"/>
             <Setter Property="Margin" Value="0,0,2,0"/>
             <Setter Property="FontSize" Value="14"/>
-            <Setter Property="Focusable" Value="False"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="Foreground" Value="{DynamicResource ThemeText}"/>
             <Setter Property="Background" Value="Transparent"/>
@@ -104,13 +103,13 @@
             <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" Margin="12,0" VerticalAlignment="Center"
                        FontSize="12" Foreground="{DynamicResource ThemeSubtle}" TextTrimming="CharacterEllipsis"/>
             <StackPanel Grid.Column="1" Orientation="Horizontal">
-                <Button Style="{StaticResource TitleButton}" Click="TitleMinimize_Click" ToolTip="Minimize">
+                <Button Style="{StaticResource TitleButton}" Click="TitleMinimize_Click" AutomationProperties.Name="Minimize" ToolTip="Minimize">
                     <TextBlock Text="&#xE921;" FontFamily="{StaticResource IconFont}" FontSize="10"/>
                 </Button>
-                <Button Style="{StaticResource TitleButton}" Click="TitleMaximize_Click" ToolTip="Maximize or restore">
+                <Button Style="{StaticResource TitleButton}" Click="TitleMaximize_Click" AutomationProperties.Name="Maximize or restore" ToolTip="Maximize or restore">
                     <TextBlock x:Name="maximizeGlyph" Text="&#xE922;" FontFamily="{StaticResource IconFont}" FontSize="10"/>
                 </Button>
-                <Button Style="{StaticResource CloseTitleButton}" Click="TitleClose_Click" ToolTip="Close">
+                <Button Style="{StaticResource CloseTitleButton}" Click="TitleClose_Click" AutomationProperties.Name="Close" ToolTip="Close">
                     <TextBlock Text="&#xE8BB;" FontFamily="{StaticResource IconFont}" FontSize="10"/>
                 </Button>
             </StackPanel>
@@ -125,7 +124,7 @@
                 <RowDefinition x:Name="readingRow" Height="*" MinHeight="30"/>
                 <RowDefinition x:Name="inputRow" Height="Auto"/>
             </Grid.RowDefinitions>
-            <local:ReadingDisplay x:Name="__ReadListDisplay__" MinHeight="30"/>
+            <local:ReadingDisplay x:Name="__ReadListDisplay__" MinHeight="30" IsTabStop="False"/>
             <!-- Top middle: send text from the reading pane back to the editable box -->
             <StackPanel x:Name="bringBackPanel" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,2,0,0" Panel.ZIndex="2" Visibility="Collapsed">
                 <Button x:Name="bringBackLeft" Click="BringBackLeft_Click" Style="{StaticResource BarButton}" Height="22" MinWidth="30"
@@ -167,38 +166,38 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Button x:Name="___RewindButton_" Margin="2,0" Grid.Column="0" Click="Rewind_Click" Focusable="False" ToolTip="Restart sentence, or go back one (Ctrl+Left)">
+                <Button x:Name="___RewindButton_" Margin="2,0" Grid.Column="0" Click="Rewind_Click" AutomationProperties.Name="Back" ToolTip="Restart sentence, or go back one (Ctrl+Left)">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE892;" FontFamily="{StaticResource IconFont}" Foreground="#4A78B5" FontSize="15" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <TextBlock Text="Back" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
-                <Button x:Name="___PauseButton_" Margin="2,0" Grid.Column="1" Click="PlayPause_Click" Focusable="False" ToolTip="Play / pause (Space, or Ctrl+Space while typing)">
+                <Button x:Name="___PauseButton_" Margin="2,0" Grid.Column="1" Click="PlayPause_Click" AutomationProperties.Name="Play or pause" ToolTip="Play / pause (Space, or Ctrl+Space while typing)">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock x:Name="pauseGlyph" Text="&#xE768;" FontFamily="{StaticResource IconFont}" Foreground="#2E9E4F" FontSize="15" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <TextBlock x:Name="pauseLabel" Text="Play" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
-                <Button x:Name="___SkipButton_" Margin="2,0" Grid.Column="2" Click="Skip_Click" Focusable="False" ToolTip="Next sentence (Ctrl+Right)">
+                <Button x:Name="___SkipButton_" Margin="2,0" Grid.Column="2" Click="Skip_Click" AutomationProperties.Name="Next sentence" ToolTip="Next sentence (Ctrl+Right)">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE893;" FontFamily="{StaticResource IconFont}" Foreground="#4A78B5" FontSize="15" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <TextBlock Text="Skip" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
-                <Button x:Name="___StopButton_" Margin="2,0" Grid.Column="3" Click="StopRead" Focusable="False" ToolTip="Stop reading (keeps your place)">
+                <Button x:Name="___StopButton_" Margin="2,0" Grid.Column="3" Click="StopRead" AutomationProperties.Name="Stop" ToolTip="Stop reading (keeps your place)">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE71A;" FontFamily="{StaticResource IconFont}" Foreground="#D9453D" FontSize="15" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <TextBlock Text="Stop" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
-                <Button x:Name="___ClearButton" Margin="2,0" Grid.Column="4" Click="ClearList" Focusable="False" ToolTip="Clear everything that is queued to read">
+                <Button x:Name="___ClearButton" Margin="2,0" Grid.Column="4" Click="ClearList" AutomationProperties.Name="Clear the queue" ToolTip="Clear everything that is queued to read">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE74D;" FontFamily="{StaticResource IconFont}" Foreground="#7A7A7A" FontSize="15" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <TextBlock Text="Clear" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
-                <Button x:Name="playAllButton" Margin="2,0" Padding="10,0" Grid.Column="5" Click="PlayAll_Click" Focusable="False" Visibility="Collapsed"
-                        ToolTip="Stops after each question. Click to read straight through without stopping.">
+                <Button x:Name="playAllButton" AutomationProperties.Name="Play all without pausing" Margin="2,0" Padding="10,0" Grid.Column="5" Click="PlayAll_Click" Visibility="Collapsed"
+                        ToolTip="Pauses at each pause a program marked. Click to read straight through without pausing.">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#x25B6;&#x25B6;" Foreground="#2E9E4F" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <TextBlock x:Name="playAllLabel" Text="Play all" VerticalAlignment="Center"/>
@@ -213,8 +212,8 @@
                 <StackPanel x:Name="optionsLeft" Orientation="Horizontal" VerticalAlignment="Center">
                     <!-- Speed: [-] (only when the window is narrow)  gauge + number (click for a slider)  [+] -->
                     <Button x:Name="speedMinus" Content="&#x2212;" Click="SpeedMinus_Click" Style="{StaticResource BarButton}" MinWidth="26"
-                            Foreground="#4A78B5" FontSize="18" FontWeight="Bold" ToolTip="Slower" Visibility="Collapsed"/>
-                    <Button x:Name="speedButton" Click="SpeedButton_Click" Style="{StaticResource BarButton}" ToolTip="Speed">
+                            Foreground="#4A78B5" FontSize="18" FontWeight="Bold" AutomationProperties.Name="Slower" ToolTip="Slower" Visibility="Collapsed"/>
+                    <Button x:Name="speedButton" Click="SpeedButton_Click" Style="{StaticResource BarButton}" AutomationProperties.Name="Speed" ToolTip="Speed">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xEC4A;" FontFamily="{StaticResource IconFont}" Foreground="#4A78B5" FontSize="14" VerticalAlignment="Center" Margin="0,0,4,0"/>
                             <TextBlock x:Name="speedText" Text="4" FontWeight="SemiBold" MinWidth="18" TextAlignment="Center" VerticalAlignment="Center"/>
@@ -224,15 +223,15 @@
                         <Border Style="{StaticResource PopupPanel}">
                             <StackPanel HorizontalAlignment="Center">
                                 <TextBlock x:Name="speedPopupText" HorizontalAlignment="Center" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                                <Slider x:Name="speedSlider" Orientation="Vertical" Minimum="-2" Maximum="10" TickFrequency="1" IsSnapToTickEnabled="True"
+                                <Slider x:Name="speedSlider" AutomationProperties.Name="Speed" Orientation="Vertical" Minimum="-2" Maximum="10" TickFrequency="1" IsSnapToTickEnabled="True"
                                         SmallChange="1" LargeChange="1" Height="120" HorizontalAlignment="Center"/>
                             </StackPanel>
                         </Border>
                     </Popup>
                     <Button x:Name="speedPlus" Content="+" Click="SpeedPlus_Click" Style="{StaticResource BarButton}" MinWidth="26" Margin="0,0,10,0"
-                            Foreground="#4A78B5" FontSize="18" FontWeight="Bold" ToolTip="Faster" Visibility="Collapsed"/>
+                            Foreground="#4A78B5" FontSize="18" FontWeight="Bold" AutomationProperties.Name="Faster" ToolTip="Faster" Visibility="Collapsed"/>
                     <!-- Reading volume (0 to 120%), reading only -->
-                    <Button x:Name="volumeButton" Click="VolumeButton_Click" Style="{StaticResource BarButton}" Margin="10,0,2,0" ToolTip="Reading volume">
+                    <Button x:Name="volumeButton" Click="VolumeButton_Click" Style="{StaticResource BarButton}" Margin="10,0,2,0" AutomationProperties.Name="Reading volume" ToolTip="Reading volume">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE767;" FontFamily="{StaticResource IconFont}" Foreground="#4A78B5" FontSize="14" VerticalAlignment="Center" Margin="0,0,4,0"/>
                             <TextBlock x:Name="volumeText" Text="100%" FontWeight="SemiBold" MinWidth="34" TextAlignment="Center" VerticalAlignment="Center"/>
@@ -242,32 +241,46 @@
                         <Border Style="{StaticResource PopupPanel}">
                             <StackPanel HorizontalAlignment="Center">
                                 <TextBlock x:Name="volumePopupText" HorizontalAlignment="Center" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                                <Slider x:Name="volumeSlider" Orientation="Vertical" Minimum="0" Maximum="120" TickFrequency="1" IsSnapToTickEnabled="True"
+                                <Slider x:Name="volumeSlider" AutomationProperties.Name="Reading volume" Orientation="Vertical" Minimum="0" Maximum="120" TickFrequency="1" IsSnapToTickEnabled="True"
                                         SmallChange="1" LargeChange="1" Height="120" HorizontalAlignment="Center"/>
                             </StackPanel>
                         </Border>
                     </Popup>
                     <Button x:Name="voiceButton" Content="&#x1F5E3;" Click="VoiceButton_Click" Style="{StaticResource BarButton}"
-                            ToolTip="Choose the voice">
+                            AutomationProperties.Name="Choose the voice" ToolTip="Choose the voice">
                         <Button.ContextMenu>
                             <ContextMenu x:Name="voiceMenu" />
                         </Button.ContextMenu>
                     </Button>
                     <Button x:Name="filtersButton" Click="FiltersButton_Click" Style="{StaticResource BarButton}"
-                            ToolTip="Filters: choose which clean-up filters run on copied or scanned text, or make your own">
+                            AutomationProperties.Name="Filters" ToolTip="Filters: choose which clean-up filters run on copied or scanned text, or make your own">
                         <TextBlock Text="&#xE71C;" FontFamily="{StaticResource IconFont}" FontSize="14" VerticalAlignment="Center"/>
                         <Button.ContextMenu>
                             <!-- items are built from FilterRegistry in code -->
                             <ContextMenu x:Name="filtersMenu" />
                         </Button.ContextMenu>
                     </Button>
+                    <Button x:Name="inboxButton" Click="InboxButton_Click" Style="{StaticResource BarButton}"
+                            AutomationProperties.Name="Inbox" ToolTip="Inbox: reads that arrived during quiet hours and were kept, not played (Ctrl+Alt+I)">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE715;" FontFamily="{StaticResource IconFont}" FontSize="14" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="inboxCountText" Text="" FontWeight="SemiBold" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Popup x:Name="inboxPopup" PlacementTarget="{Binding ElementName=inboxButton}" Placement="Top" StaysOpen="False" AllowsTransparency="True">
+                        <Border Style="{StaticResource PopupPanel}">
+                            <ScrollViewer MaxHeight="360" MinWidth="340" MaxWidth="460" VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="inboxList" Margin="2"/>
+                            </ScrollViewer>
+                        </Border>
+                    </Popup>
                     <Button x:Name="settingsButton" Content="&#xE713;" FontFamily="{StaticResource IconFont}" Click="Settings_Click" Style="{StaticResource BarButton}"
                             ToolTip="Settings: OCR engine, window opacity, bring up while playing"/>
                 </StackPanel>
                 <Button x:Name="__ImageRead" Grid.Column="1" Content="Read Region" Click="ImageRead" Focusable="False" Height="28" Padding="12,0" Margin="8,0,0,0" VerticalAlignment="Center"
                         ToolTip="Drag a box around text on screen to read it aloud (Ctrl+Alt+O)"/>
             </Grid>
-            <TextBlock x:Name="statusText" Grid.Row="2" Text="" Foreground="DarkRed" Margin="4,0,4,2" TextTrimming="CharacterEllipsis">
+            <TextBlock x:Name="statusText" AutomationProperties.LiveSetting="Polite" Grid.Row="2" Text="" Foreground="DarkRed" Margin="4,0,4,2" TextTrimming="CharacterEllipsis">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock">
                         <Style.Triggers>

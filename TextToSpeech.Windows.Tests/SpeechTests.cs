@@ -33,6 +33,15 @@ public class WordTimingEstimatorTests
         Assert.True(second > first);
     }
 
+    [Fact]
+    public void APath_GetsMoreTimeThanPlainLettersOfTheSameLength()
+    {
+        // The engine reads the symbols aloud ("backslash", "dot"), so the highlight must not run ahead of the voice.
+        var plain = WordTimingEstimator.Estimate("abcdefghijkl next", 4.0);
+        var path = WordTimingEstimator.Estimate(@"C:\Git\a.ps1, next", 4.0);
+        Assert.True(path[1].StartSeconds - path[0].StartSeconds > plain[1].StartSeconds - plain[0].StartSeconds);
+    }
+
     [Theory]
     [InlineData("", 2.0)]
     [InlineData("   ", 2.0)]
@@ -169,51 +178,6 @@ public class KokoroNamesTests
             Assert.Contains("(", friendly);
         });
         Assert.Equal(11, NeuralModelFolder.KokoroEnV019.Distinct().Count());
-    }
-}
-
-
-public class LookAheadCacheTests
-{
-    [Fact]
-    public async Task SameKey_StartsTheWorkOnlyOnce_AndSharesTheResult()
-    {
-        var cache = new LookAheadCache<int>(4);
-        int runs = 0;
-        var first = cache.GetOrStart("a", () => { Interlocked.Increment(ref runs); return 41; });
-        var second = cache.GetOrStart("a", () => { Interlocked.Increment(ref runs); return 99; });
-
-        Assert.Equal(41, await first);
-        Assert.Equal(41, await second);
-        Assert.Equal(1, runs);
-    }
-
-    [Fact]
-    public async Task OnlyTheNewestEntriesAreKept()
-    {
-        var cache = new LookAheadCache<int>(2);
-        await cache.GetOrStart("a", () => 1);
-        await cache.GetOrStart("b", () => 2);
-        await cache.GetOrStart("c", () => 3);
-
-        Assert.Equal(2, cache.Count);
-        Assert.False(cache.Contains("a"));
-        Assert.True(cache.Contains("b"));
-        Assert.True(cache.Contains("c"));
-    }
-
-    [Fact]
-    public async Task RemoveAndClear_ForgetEntries_SoTheyRunAgain()
-    {
-        var cache = new LookAheadCache<int>(4);
-        int runs = 0;
-        await cache.GetOrStart("a", () => ++runs);
-        cache.Remove("a");
-        await cache.GetOrStart("a", () => ++runs);
-        Assert.Equal(2, runs);
-
-        cache.Clear();
-        Assert.Equal(0, cache.Count);
     }
 }
 

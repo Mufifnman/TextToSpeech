@@ -12,9 +12,9 @@
         </Grid.RowDefinitions>
         <TextBlock TextWrapping="Wrap" Margin="0,0,0,8"
                    Text="Natural voices run on this computer after a one-time download from the sherpa-onnx project. Pick one to download."/>
-        <ListBox x:Name="voiceList" Grid.Row="1"/>
+        <ListBox x:Name="voiceList" AutomationProperties.Name="Voices to download" Grid.Row="1"/>
         <StackPanel Grid.Row="2" Margin="0,8,0,0">
-            <ProgressBar x:Name="progress" Height="14" Minimum="0" Maximum="1"/>
+            <ProgressBar x:Name="progress" AutomationProperties.Name="Download progress" Height="14" Minimum="0" Maximum="1"/>
             <TextBlock x:Name="statusText" Margin="0,4,0,0" TextWrapping="Wrap"/>
         </StackPanel>
         <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">

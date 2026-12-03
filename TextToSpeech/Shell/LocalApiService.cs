@@ -18,13 +18,13 @@ namespace TextToSpeech.Shell
         private readonly DispatcherTimer focusPoll;
         private LocalApiServer? server;
 
-        public LocalApiService(ReadingController reading, IAppControl app, Dispatcher dispatcher, Func<ReadPolicy> policy)
+        public LocalApiService(ReadingController reading, IAppControl app, Dispatcher dispatcher, Func<ReadPolicy> policy, QuietInbox? inbox = null)
         {
             this.reading = reading;
             this.app = app;
             this.dispatcher = dispatcher;
             Host = new ReadingHost(reading, app);
-            Agents = new ArbitratedHost(Host, new WindowsEnvironmentProbe(), policy);
+            Agents = new ArbitratedHost(Host, new WindowsEnvironmentProbe(), policy, null, inbox);
             // The turn is over when the reading list runs dry. Handled after the current callback so the next
             // agent's text is not added from inside the reader's own "finished" notification.
             Host.Event += e => { if (e.Type == "finished") dispatcher.BeginInvoke(new Action(Agents.OnReadingFinished)); };

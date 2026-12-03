@@ -23,6 +23,11 @@
                             <Setter TargetName="bd" Property="Background" Value="{DynamicResource ThemeButtonHover}"/>
                             <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource ThemeAccent}"/>
                         </Trigger>
+                        <!-- A visible mark for keyboard focus, so Tab can be followed (no color-only state: the border also thickens the hover fill) -->
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="bd" Property="Background" Value="{DynamicResource ThemeButtonHover}"/>
+                            <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource ThemeAccent}"/>
+                        </Trigger>
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="bd" Property="Background" Value="{DynamicResource ThemeButtonPressed}"/>
                         </Trigger>

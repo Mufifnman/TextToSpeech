@@ -96,6 +96,7 @@ namespace TextToSpeech.Hotkeys
                 }
                 catch (COMException) { Thread.Sleep(20); }
             }
+            global::TextToSpeech.Core.Diagnostics.AppLog.Warn("Could not put the clipboard back after reading the selection");
         }
 
         private static string? TryGetClipboardText()

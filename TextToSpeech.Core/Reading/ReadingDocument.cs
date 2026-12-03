@@ -116,6 +116,8 @@ namespace TextToSpeech.Core.Reading
             Func<string, bool>? keepSentence = null, string? owner = null)
         {
             var blocks = MarkdownReader.Parse(text, markdown);
+            // Text with nothing but plain paragraphs has no layout to show: keep it as flowing text, as plain text always was.
+            bool laidOut = markdown && blocks.Any(x => x.Kind != BlockKind.Paragraph);
             var added = new List<Sentence>();
             var lastOfBlock = new int[blocks.Count];   // index in added of each block's last sentence, -1 when none
             for (int b = 0; b < blocks.Count; b++)
@@ -136,11 +138,14 @@ namespace TextToSpeech.Core.Reading
                     bool first = k == 0;
                     bool last = k == parts.Count - 1;
                     SentenceFormat? format = null;
-                    if (markdown)
+                    if (laidOut)
                     {
                         string prefix = first && block.Ordinal is int n ? NumberWords.Spoken(n) + ". " : "";
                         int factor = last && block.Kind == BlockKind.ListItem ? 2 : 1;
-                        format = new SentenceFormat(block.Kind, block.Level, first ? block.Marker : null, first, prefix, factor);
+                        string? rawText = first && text != null && block.SourceEnd <= text.Length
+                            ? text.Substring(block.SourceStart, block.SourceEnd - block.SourceStart)
+                            : null;
+                        format = new SentenceFormat(block.Kind, block.Level, first ? block.Marker : null, first, prefix, factor, rawText);
                     }
                     added.Add(new Sentence(parts[k], owner, format));
                     lastOfBlock[b] = added.Count - 1;
@@ -174,13 +179,26 @@ namespace TextToSpeech.Core.Reading
             return InsertSentences(index, added);
         }
 
+        /// <summary>
+        /// Asked before new text is inserted into text that has all been read: when it says yes, the old text is dropped
+        /// first, so the new request replaces it ("clear on next request"). Set by the reading controller, which knows
+        /// whether anything is still playing or waiting at a pause.
+        /// </summary>
+        public Func<bool>? ReplaceFinishedText { get; set; }
+
         private int InsertSentences(int index, List<Sentence> added)
         {
-            index = Math.Clamp(index, 0, sentences.Count);
             if (added.Count == 0)
             {
                 return 0;
             }
+            if (sentences.Count > 0 && IsAtEnd && ReplaceFinishedText?.Invoke() == true)
+            {
+                sentences.Clear();
+                Position = new ReadingPosition(0, 0);
+                SpokenWord = -1;
+            }
+            index = Math.Clamp(index, 0, sentences.Count);
             sentences.InsertRange(index, added);
             if (index < Position.Sentence)
             {
@@ -553,6 +571,8 @@ namespace TextToSpeech.Core.Reading
             PositionChanged?.Invoke(this, EventArgs.Empty);
             return text;
         }
+
+        public void MoveToPosition(int sentence, int word = 0) => MoveTo(sentence, word);
 
         private void MoveTo(int sentence, int word)
         {

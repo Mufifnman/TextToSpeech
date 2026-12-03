@@ -6,9 +6,9 @@ namespace TextToSpeech.Api.Arbitration
     /// and take turns through <see cref="ReadArbiter"/>. Call on the UI thread.
     /// </summary>
     /// <summary>What travels with waiting text through the arbiter: the pause points of the request.</summary>
-    internal sealed record SpeakExtras(IReadOnlyList<PauseRequest>? Pauses, IReadOnlyList<string>? Questions, bool? PlayAll);
+    internal sealed record SpeakExtras(IReadOnlyList<PauseRequest>? Pauses, bool? PlayAll, bool? ExpectsReply = null);
 
-    public sealed class ArbitratedHost : IReadingHost, IArbiterHost
+    public sealed class ArbitratedHost : IReadingHost, IArbiterHost, IInboxHost
     {
         private readonly IReadingHost inner;
         private readonly IEnvironmentProbe probe;
@@ -18,9 +18,22 @@ namespace TextToSpeech.Api.Arbitration
         private SpeakResponse? lastSpoken;
         private string? lastFocusSeen;
         private string? frontedFor;
+        private DateTimeOffset? quietSkippedUntil;
 
-        public ArbitratedHost(IReadingHost inner, IEnvironmentProbe probe, Func<ReadPolicy> policy, Func<bool>? isBusy = null)
+        // Hints do not take part in turn taking: they only prepare audio.
+        public Task<PrewarmResponse> PrewarmAsync(PrewarmRequest request) => inner.PrewarmAsync(request);
+        public Task<PrewarmResponse> CancelPrewarmAsync(CancelPrewarmRequest request) => inner.CancelPrewarmAsync(request);
+        public Task<PrewarmResponse> GetPrewarmAsync() => inner.GetPrewarmAsync();
+
+        /// <summary>Reads kept during quiet hours. Give it a saved list and a save callback to survive restarts.</summary>
+        public QuietInbox Inbox { get; }
+
+        /// <summary>True while "skip quiet hours for now" is on.</summary>
+        public bool QuietSkipped => quietSkippedUntil.HasValue && quietSkippedUntil.Value > probe.Now;
+
+        public ArbitratedHost(IReadingHost inner, IEnvironmentProbe probe, Func<ReadPolicy> policy, Func<bool>? isBusy = null, QuietInbox? inbox = null)
         {
+            Inbox = inbox ?? new QuietInbox(clock: () => probe.Now);
             this.inner = inner;
             this.probe = probe;
             this.policy = policy;
@@ -29,6 +42,9 @@ namespace TextToSpeech.Api.Arbitration
         }
 
         public ReadArbiter Arbiter => arbiter;
+
+        /// <summary>Quiet hours apply right now (set, inside the window, and not skipped).</summary>
+        public bool QuietHoursNow => PolicyEvaluator.Evaluate(policy(), Context()).QuietHours;
 
         private bool DefaultBusy()
         {
@@ -47,7 +63,8 @@ namespace TextToSpeech.Api.Arbitration
             }
             var extras = extra as SpeakExtras;
             lastSpoken = inner.SpeakAsync(new SpeakRequest(text, agent.Label, mode, null, null, null, null, null,
-                Pauses: extras?.Pauses, Questions: extras?.Questions, PlayAll: extras?.PlayAll)).GetAwaiter().GetResult();
+                Agent: new AgentRef(agent.Id, agent.Label, null, null, null), Pauses: extras?.Pauses, PlayAll: extras?.PlayAll,
+                ExpectsReply: extras?.ExpectsReply)).GetAwaiter().GetResult();
             if (frontedFor != agent.Id)
             {
                 frontedFor = agent.Id;
@@ -84,7 +101,7 @@ namespace TextToSpeech.Api.Arbitration
         // ---------- policy ----------
 
         private PolicyContext Context() =>
-            new(probe.HeadphonesConnected(), probe.Now.ToLocalTime().TimeOfDay, probe.Now, mutedUntil);
+            new(probe.HeadphonesConnected(), probe.Now.ToLocalTime().TimeOfDay, probe.Now, mutedUntil, QuietSkipped);
 
         public Task<PolicyResponse> GetPolicyAsync() => Task.FromResult(PolicySnapshot());
 
@@ -93,7 +110,8 @@ namespace TextToSpeech.Api.Arbitration
             var ctx = Context();
             var d = PolicyEvaluator.Evaluate(policy(), ctx);
             return new PolicyResponse(d.MayRead, d.Reasons, policy(), ctx.HeadphonesConnected,
-                mutedUntil > probe.Now ? mutedUntil!.Value.ToString("o") : null);
+                mutedUntil > probe.Now ? mutedUntil!.Value.ToString("o") : null,
+                QuietSkipped ? quietSkippedUntil!.Value.ToString("o") : null);
         }
 
         public Task<PolicyResponse> MuteAsync(int minutes)
@@ -155,22 +173,29 @@ namespace TextToSpeech.Api.Arbitration
 
         public Task<SpeakResponse> SpeakAsync(SpeakRequest request)
         {
-            if (request.Agent == null)
-            {
-                return inner.SpeakAsync(request);
-            }
             var ctx = Context();
             var decision = PolicyEvaluator.Evaluate(policy(), ctx);
+            if (request.Agent == null)
+            {
+                // A plain API caller has no agent rules, but quiet hours still apply: its text is kept, not played.
+                return decision.QuietHours && policy().Enabled && !string.IsNullOrWhiteSpace(request.Text)
+                    ? Task.FromResult(Queue(request, decision))
+                    : inner.SpeakAsync(request);
+            }
             if (!decision.MayRead)
             {
                 arbiter.Upsert(request.Agent);
+                if (decision.QuietHours && policy().Enabled && !string.IsNullOrWhiteSpace(request.Text))
+                {
+                    return Task.FromResult(Queue(request, decision));
+                }
                 return Task.FromResult(new SpeakResponse("", 0, "idle", 0, true, "denied", string.Join(" ", decision.Reasons)));
             }
             lastSpoken = null;
-            var extras = request.Pauses != null || request.Questions != null || request.PlayAll != null
-                ? new SpeakExtras(request.Pauses, request.Questions, request.PlayAll)
+            var extras = request.Pauses != null || request.PlayAll != null || request.ExpectsReply != null
+                ? new SpeakExtras(request.Pauses, request.PlayAll, request.ExpectsReply)
                 : null;
-            var result = arbiter.Submit(request.Agent, request.Text!, request.Mode ?? "queue", policy().MaxPendingPerAgent, extras);
+            var result = arbiter.Submit(request.Agent, request.Text!, SpeakModes.ToWire(SpeakModes.Parse(request.Mode)), policy().MaxPendingPerAgent, extras);
             switch (result.Outcome)
             {
                 case SubmitOutcome.Speaking:
@@ -181,6 +206,75 @@ namespace TextToSpeech.Api.Arbitration
                 default:
                     return Task.FromResult(new SpeakResponse("", 0, "waiting", result.Position, false, "waiting", result.Reason, result.HeldBy));
             }
+        }
+
+        // ---------- inbox ----------
+
+        private SpeakResponse Queue(SpeakRequest request, PolicyDecision decision)
+        {
+            var agent = request.Agent;
+            var item = Inbox.Add(agent?.Label ?? request.Source ?? "API", request.Text!, agent?.Id, request.Pauses, request.PlayAll,
+                request.ExpectsReply, null, agent?.TitleHint ?? agent?.Label);
+            return new SpeakResponse("", 0, "idle", 0, false, "queued",
+                "Quiet hours: kept in the inbox, not played. " + string.Join(" ", decision.Reasons), null, item.Id);
+        }
+
+        private InboxResponse InboxSnapshot()
+        {
+            Inbox.ExpireOlderThan(InboxExpiry?.Invoke());
+            var items = Inbox.Items.Select(i => new InboxItemDto(i.Id, i.Source, i.Text, i.Added, i.AgentId, i.App, i.Window)).ToList();
+            return new InboxResponse(items, items.Count);
+        }
+
+        /// <summary>How long items stay before they expire; null (the default) keeps them until played or dismissed.</summary>
+        public Func<TimeSpan?>? InboxExpiry { get; set; }
+
+        public Task<InboxResponse> GetInboxAsync() => Task.FromResult(InboxSnapshot());
+
+        public Task<InboxResponse> RemoveInboxAsync(string id)
+        {
+            if (!Inbox.Remove(id))
+            {
+                throw ApiException.NotFound("No inbox item with that id.");
+            }
+            return Task.FromResult(InboxSnapshot());
+        }
+
+        public Task<InboxResponse> ClearInboxAsync()
+        {
+            Inbox.Clear();
+            return Task.FromResult(InboxSnapshot());
+        }
+
+        public Task<InboxPlayResponse> PlayInboxAsync(string? id)
+        {
+            // The user asked for these, so quiet hours and the other reading rules do not apply.
+            var chosen = id == null ? Inbox.Items : (Inbox.Get(id) is InboxItem one ? new[] { one } : throw ApiException.NotFound("No inbox item with that id."));
+            foreach (var item in chosen)
+            {
+                inner.SpeakAsync(new SpeakRequest(item.Text, item.Source, "queue", null, null, null, null, null,
+                    Agent: item.AgentId == null ? null : new AgentRef(item.AgentId, item.Source, null, null, null),
+                    Pauses: item.Pauses, PlayAll: item.PlayAll, ExpectsReply: item.ExpectsReply)).GetAwaiter().GetResult();
+                Inbox.Remove(item.Id);
+            }
+            return Task.FromResult(new InboxPlayResponse(chosen.Count(), InboxSnapshot()));
+        }
+
+        public Task<PolicyResponse> SkipQuietHoursAsync()
+        {
+            var end = PolicyEvaluator.NextQuietEnd(policy(), probe.Now.ToLocalTime().DateTime);
+            if (end == null)
+            {
+                throw ApiException.BadRequest("Quiet hours are not set.", "no_quiet_hours");
+            }
+            quietSkippedUntil = new DateTimeOffset(end.Value, probe.Now.ToLocalTime().Offset);
+            return Task.FromResult(PolicySnapshot());
+        }
+
+        public Task<PolicyResponse> ResumeQuietHoursAsync()
+        {
+            quietSkippedUntil = null;
+            return Task.FromResult(PolicySnapshot());
         }
 
         // ---------- plain delegation ----------
@@ -198,6 +292,9 @@ namespace TextToSpeech.Api.Arbitration
 
         public Task<StatusDto> JumpAsync(JumpRequest request) => inner.JumpAsync(request);
         public Task<StatusDto> AnsweredAsync(string pauseId, string? sessionId) => inner.AnsweredAsync(pauseId, sessionId);
+        public Task<ReplyDto> SubmitReplyAsync(ReplyRequest request) => inner.SubmitReplyAsync(request);
+        public Task<RepliesResponse> GetRepliesAsync() => inner.GetRepliesAsync();
+        public Task<RepliesResponse> TakeRepliesAsync(TakeRepliesRequest request) => inner.TakeRepliesAsync(request);
         public Task<IReadOnlyList<VoiceDto>> GetVoicesAsync() => inner.GetVoicesAsync();
         public Task<StatusDto> SetVoiceAsync(string voiceId) => inner.SetVoiceAsync(voiceId);
         public Task<StatusDto> SetRateAsync(int rate) => inner.SetRateAsync(rate);

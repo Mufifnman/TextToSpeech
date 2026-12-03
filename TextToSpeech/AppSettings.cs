@@ -1,5 +1,5 @@
 using System.IO;
-using System.Text.Json;
+using TextToSpeech.Core.IO;
 
 namespace TextToSpeech
 {
@@ -17,6 +17,9 @@ namespace TextToSpeech
 
         /// <summary>Silence after each sentence, in milliseconds (0 to 2000). Applies to every voice.</summary>
         public int SentenceGapMs { get; set; } = SentencePacing.DefaultGapMs;
+
+        /// <summary>Neural voices: cut long sentences at commas into pieces made one after another, so speech starts sooner and has no gap before long sentences. Off: each sentence is made in one go. (Settings, next to the pause between sentences.)</summary>
+        public bool ChunkLongSentences { get; set; } = true;
 
         /// <summary>Opacity of the pop-up panels (speed and volume sliders now; the reading pop-up when it exists), 0.3 to 1.0.</summary>
         public double PopupOpacity { get; set; } = 1.0;
@@ -44,7 +47,13 @@ namespace TextToSpeech
         /// <summary>Keep the popup open while reading is paused or stopped (off: it hides until reading resumes).</summary>
         public bool PopupKeepOpenWhenPaused { get; set; } = true;
 
-        /// <summary>Clear the text a few seconds after reading finishes (like the Clear button).</summary>
+        /// <summary>
+        /// Replace finished text when the next request arrives, instead of clearing it after a delay (the default).
+        /// While this is on the timed clear below is not used; the popup still hides after its own time.
+        /// </summary>
+        public bool ClearOnNextRequest { get; set; } = true;
+
+        /// <summary>Clear the text a few seconds after reading finishes (like the Clear button). Used when "clear on next request" is off.</summary>
         public bool AutoClearAfterReading { get; set; } = true;
 
         /// <summary>Seconds to wait after reading finishes before clearing, 1 to 60.</summary>
@@ -60,8 +69,17 @@ namespace TextToSpeech
         /// <summary>Show markdown (lists, headings, code) laid out, with the markup neither shown nor spoken.</summary>
         public bool FormatMarkdown { get; set; } = true;
 
+        /// <summary>Show the original text with its markup symbols instead of the laid-out view. The popup's </> button flips it and remembers the choice.</summary>
+        public bool ShowRawText { get; set; } = false;
+
         /// <summary>Read through question pauses without stopping, from the start. Off: reading stops after each marked question until you continue.</summary>
         public bool PlayAllByDefault { get; set; } = false;
+
+        /// <summary>Send a voice reply 2 seconds after the text stops changing. Off: press Enter or Send.</summary>
+        public bool AutoSendReply { get; set; } = false;
+
+        /// <summary>Full path of Handy.exe, used to start and stop its recording for voice replies. Empty: look in the usual places.</summary>
+        public string HandyPath { get; set; } = "";
 
         /// <summary>Font size of the reading text in the main window, 10 to 40.</summary>
         public double MainTextSize { get; set; } = 14;
@@ -117,6 +135,12 @@ namespace TextToSpeech
         /// <summary>Typing a prompt in an agent's window drops the text that was waiting for it.</summary>
         public bool AgentExpireOnPrompt { get; set; } = true;
 
+        /// <summary>Keep reads queued during quiet hours on disk (inbox.json in the app data folder) so they survive a restart. Off: memory only.</summary>
+        public bool AgentInboxOnDisk { get; set; } = true;
+
+        /// <summary>Inbox reads older than this many days are dropped; 0 (the default) keeps them until played or dismissed.</summary>
+        public int AgentInboxExpiryDays { get; set; } = 0;
+
         public TextToSpeech.Api.Arbitration.ReadPolicy ToReadPolicy() => new()
         {
             Enabled = AgentReadingEnabled,
@@ -142,25 +166,27 @@ namespace TextToSpeech
         private static string FilePath =>
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TextToSpeech", "settings.json");
 
+        // Remembers the file and version that were loaded so Save can keep a backup of a newer file.
+        private JsonFileStore<AppSettings>? store;
+
         public static AppSettings Load()
         {
-            try
-            {
-                if (File.Exists(FilePath))
-                    return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new AppSettings();
-            }
-            catch (Exception) { /* corrupt or unreadable: start fresh */ }
-            return new AppSettings();
+            // A corrupt file is kept as settings.json.bad and defaults are used; an unreadable one is left alone.
+            var store = new JsonFileStore<AppSettings>(FilePath);
+            var settings = store.Load();
+            settings.store = store;
+            return settings;
         }
 
         public void Save()
         {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(FilePathFor())!);
-                File.WriteAllText(FilePathFor(), JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+                string path = FilePathFor();
+                var target = store != null && store.FilePath == path ? store : new JsonFileStore<AppSettings>(path);
+                target.Save(this);
             }
-            catch (Exception) { /* settings are a convenience; never crash over them */ }
+            catch (Exception ex) { global::TextToSpeech.Core.Diagnostics.AppLog.Warn("Could not save settings: " + ex.GetType().Name, ex); /* never crash over them */ }
         }
     }
 }

@@ -59,6 +59,22 @@ public class HotkeySettingsTests
     }
 
     [Fact]
+    public void VoiceReplyDefaultsToCtrlAltSpace_DistinctFromPlayPause_AndTheOldCtrlAltVMovesOver()
+    {
+        var s = new HotkeySettings();
+        Assert.Equal(new HotkeyBinding(ModifierKeys.Control | ModifierKeys.Alt, Key.Space), s.GetReplyByVoice());
+        Assert.NotEqual(s.GetPlayPause(), s.GetReplyByVoice());   // Alt+Space plays or pauses; Ctrl+Alt+Space is a different key
+
+        var old = new HotkeySettings { ReplyByVoice = "Ctrl+Alt+V" };   // what earlier builds saved
+        old.FixOldDefaults();
+        Assert.Equal("Ctrl+Alt+Space", old.ReplyByVoice);
+
+        var chosen = new HotkeySettings { ReplyByVoice = "Ctrl+Shift+F9" };
+        chosen.FixOldDefaults();
+        Assert.Equal("Ctrl+Shift+F9", chosen.ReplyByVoice);
+    }
+
+    [Fact]
     public void OldSavedCtrlAltR_IsResetSoItDoesNotCollide()
     {
         var s = new HotkeySettings { ReadSelection = "Ctrl+Alt+R" };
