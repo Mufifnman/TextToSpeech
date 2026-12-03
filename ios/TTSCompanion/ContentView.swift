@@ -65,8 +65,11 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("Relay addresses (comma separated, first reachable wins)") {
-                TextField("http://spring:47900,http://laptop:47900", text: $model.relayURLsText).textInputAutocapitalization(.never).autocorrectionDisabled()
+            Section("Relay addresses (one per line, first reachable wins)") {
+                TextField("One address per line, e.g.\n192.168.2.80:47900\nhttp://spring:47900", text: $model.relayURLsText, axis: .vertical)
+                    .lineLimit(3...6)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .keyboardType(.URL)
             }
             Section("Token") { RevealableSecretField("Token", text: $model.token) }
             if let e = model.error { Section("Last connection result") { Text(e).font(.caption).textSelection(.enabled) } }
@@ -75,6 +78,8 @@ struct SettingsView: View {
 }
 
 /// A secret field that is hidden by default, with an eye button to show or hide it.
+/// Revealed, it wraps over 2-4 lines so the whole value is visible; hidden, it is a secure field
+/// (iOS secure fields are single-line) with a character count underneath.
 /// Use this for every password/token/secret field.
 struct RevealableSecretField: View {
     let title: String
@@ -87,17 +92,26 @@ struct RevealableSecretField: View {
     }
 
     var body: some View {
-        HStack {
-            Group {
-                if revealed { TextField(title, text: $text) } else { SecureField(title, text: $text) }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .top) {
+                Group {
+                    if revealed {
+                        TextField(title, text: $text, axis: .vertical).lineLimit(2...4)
+                    } else {
+                        SecureField(title, text: $text)
+                    }
+                }
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                Button { revealed.toggle() } label: {
+                    Image(systemName: revealed ? "eye.slash" : "eye")
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(revealed ? "Hide \(title)" : "Show \(title)")
             }
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            Button { revealed.toggle() } label: {
-                Image(systemName: revealed ? "eye.slash" : "eye")
+            if !revealed && !text.isEmpty {
+                Text("\(text.count) characters (tap the eye to see them all)").font(.caption2).foregroundStyle(.secondary)
             }
-            .buttonStyle(.borderless)
-            .accessibilityLabel(revealed ? "Hide \(title)" : "Show \(title)")
         }
     }
 }
