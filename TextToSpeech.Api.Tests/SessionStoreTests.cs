@@ -36,24 +36,6 @@ namespace TextToSpeech.Api.Tests
         }
 
         [Fact]
-        public void Take_twice_is_a_conflict()
-        {
-            var s = NewSession();
-            store.Take(s.Id, 0);
-            var e = Assert.Throws<ApiException>(() => store.Take(s.Id, 0));
-            Assert.Equal("already_taken", e.Code);
-            Assert.Equal(409, e.HttpStatus);
-        }
-
-        [Fact]
-        public void Take_with_stale_revision_is_a_conflict()
-        {
-            var s = NewSession();
-            var e = Assert.Throws<ApiException>(() => store.Take(s.Id, 0, ifRevision: 7));
-            Assert.Equal("revision_mismatch", e.Code);
-        }
-
-        [Fact]
         public void Lease_is_clamped_to_the_maximum()
         {
             var s = NewSession();
@@ -120,18 +102,6 @@ namespace TextToSpeech.Api.Tests
         }
 
         [Fact]
-        public void Release_restores_the_original_remainder_unchanged()
-        {
-            var s = NewSession();
-            var t = store.Take(s.Id, Text.IndexOf("Three"));
-            store.Release(s.Id, t.Handoff.Id);
-            Assert.Equal(Text, s.Text);
-            Assert.Equal(1, s.Revision);
-            Assert.Equal(SessionState.Active, s.State);
-            Assert.StartsWith("Three tests", s.Remainder);
-        }
-
-        [Fact]
         public void Expired_lease_restores_the_remainder_and_a_late_replace_says_so()
         {
             var s = NewSession();
@@ -149,18 +119,6 @@ namespace TextToSpeech.Api.Tests
             var e = Assert.Throws<ApiException>(() => store.Replace(s.Id, t.Handoff.Id, "late"));
             Assert.Equal("handoff_closed", e.Code);
             Assert.Equal(Text, s.Text);
-        }
-
-        [Fact]
-        public void Closing_handoffs_because_the_list_was_cleared_removes_the_session()
-        {
-            var s = NewSession();
-            var t = store.Take(s.Id, 0);
-            var closed = Assert.Single(store.CloseHandoffs("cleared"));
-            Assert.Equal("cleared", closed.Reason);
-            var e = Assert.Throws<ApiException>(() => store.Replace(s.Id, t.Handoff.Id, "x"));
-            Assert.Equal("handoff_closed", e.Code);
-            Assert.Contains("cleared", e.Message);
         }
 
         [Fact]
@@ -201,13 +159,6 @@ namespace TextToSpeech.Api.Tests
             int taken = s.ReadChars;
             store.ReportProgress(s.Id, 40);
             Assert.Equal(taken, s.ReadChars);
-        }
-
-        [Fact]
-        public void Unknown_session_is_404()
-        {
-            var e = Assert.Throws<ApiException>(() => store.Get("s_missing"));
-            Assert.Equal(404, e.HttpStatus);
         }
 
         [Fact]

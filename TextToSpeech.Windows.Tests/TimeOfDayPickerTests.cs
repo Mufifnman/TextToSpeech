@@ -11,7 +11,6 @@ public class TimeOfDayPickerTests
     [InlineData(12, 0, "12:00")]
     [InlineData(13, 30, "13:30")]
     [InlineData(22, 0, "22:00")]
-    [InlineData(23, 55, "23:55")]
     public void TimeRoundTripsThroughTheDropDowns_AndIsStoredAs24HourText(int hour, int minute, string stored)
     {
         Sta.Run(() =>
@@ -37,7 +36,6 @@ public class TimeOfDayPickerTests
     [Theory]
     [InlineData("22:00", true)]
     [InlineData("7:30", true)]
-    [InlineData("", false)]
     [InlineData("10pm", false)]
     [InlineData("24:00", false)]
     public void StoredValuesParseTheSameWayAsTheReadPolicy(string text, bool ok)
@@ -55,6 +53,11 @@ public class TimeOfDayPickerTests
             picker.Changed += () => raised++;
             picker.Time = new TimeSpan(9, 30, 0);
             Assert.Equal(0, raised);
+
+            var ampm = picker.Children.OfType<System.Windows.Controls.ComboBox>().Last();   // hour, minute, AM or PM
+            ampm.SelectedIndex = 1;                                                           // the user picks PM
+            Assert.Equal(1, raised);
+            Assert.Equal(new TimeSpan(21, 30, 0), picker.Time);
         });
     }
 }

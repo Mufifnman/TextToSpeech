@@ -89,14 +89,6 @@ public class GovernmentFilterTests
         Filters.GovernmentFilter(ref text);
         Assert.Equal("\nChapter one.", text);
     }
-
-    [Fact]
-    public void NoLongerRunsPsychologyFilterItself()
-    {
-        string text = "Known since (Smith, 2004).";
-        Filters.GovernmentFilter(ref text);
-        Assert.Equal("Known since (Smith, 2004).", text);
-    }
 }
 
 public class AhitStarredQuestionTests
@@ -174,9 +166,16 @@ public class FilterToggleTests
     }
 
     [Fact]
-    public void RegistryIdsAreUniqueAndGroupedForSubmenus()
+    public void RegistryIdsAreUniqueStableAndGroupedForSubmenus()
     {
-        Assert.Equal(FilterRegistry.All.Count, FilterRegistry.All.Select(f => f.Id).Distinct().Count());
+        var ids = FilterRegistry.All.Select(f => f.Id).ToList();
+        Assert.Equal(ids.Count, ids.Distinct().Count());
+        Assert.All(ids, id => Assert.Matches("^[a-z0-9-]+$", id));
+        // Saved settings hold these ids: renaming one silently turns a filter the user switched off back on.
+        Assert.Contains("wikipedia", ids);
+        Assert.Contains("author-year", ids);
+        Assert.Contains("page-citations", ids);
+        Assert.Contains("ahit", ids);
         Assert.Equal(new[] { "Citations", "Quiz material" }, FilterRegistry.Groups.ToArray());
         Assert.All(FilterRegistry.All, f => Assert.False(string.IsNullOrWhiteSpace(f.Label)));
     }

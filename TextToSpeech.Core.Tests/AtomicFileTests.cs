@@ -30,20 +30,22 @@ public sealed class AtomicFileTests : IDisposable
         Assert.Equal(new[] { path }, Directory.GetFiles(folder));
     }
 
-    [Fact]
-    public void Writes_UTF8_without_a_byte_order_mark_by_default()
+    [Theory]
+    [InlineData(false)]   // default: UTF-8 without a byte order mark
+    [InlineData(true)]    // an explicit encoding is honoured
+    public void Writes_UTF8_without_a_byte_order_mark_by_default_and_honours_an_explicit_encoding(bool withBom)
     {
         string path = Path.Combine(folder, "a.json");
-        AtomicFile.WriteAllText(path, "x");
-        Assert.Equal(new byte[] { (byte)'x' }, File.ReadAllBytes(path));
-    }
-
-    [Fact]
-    public void Honours_an_explicit_encoding()
-    {
-        string path = Path.Combine(folder, "a.json");
-        AtomicFile.WriteAllText(path, "x", new UTF8Encoding(true));
-        Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF, (byte)'x' }, File.ReadAllBytes(path));
+        if (withBom)
+        {
+            AtomicFile.WriteAllText(path, "x", new UTF8Encoding(true));
+            Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF, (byte)'x' }, File.ReadAllBytes(path));
+        }
+        else
+        {
+            AtomicFile.WriteAllText(path, "x");
+            Assert.Equal(new byte[] { (byte)'x' }, File.ReadAllBytes(path));
+        }
     }
 
     [Fact]

@@ -237,6 +237,10 @@ namespace TextToSpeech.Core.Reading
         /// <summary>Reads from a word the user picked, even when paused or stopped.</summary>
         public void JumpTo(int sentence, int word)
         {
+            if (sentence < 0 || sentence >= document.Count)
+            {
+                return;   // the text changed since the click (cleared or replaced): nothing to jump to, and nothing changes
+            }
             ClickTrace.Mark("JumpTo called");
             ClearHeld = true;
             ClearPausedAt(markAnswered: false);

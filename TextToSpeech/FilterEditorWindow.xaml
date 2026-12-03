@@ -29,7 +29,7 @@
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
             <TextBlock Text="Name" VerticalAlignment="Center" Margin="0,0,8,0" FontWeight="SemiBold"/>
-            <TextBox x:Name="nameBox" Grid.Column="1" MinHeight="30" VerticalContentAlignment="Center"
+            <TextBox x:Name="nameBox" AutomationProperties.Name="Filter name" Grid.Column="1" MinHeight="30" VerticalContentAlignment="Center"
                      ToolTip="The filter's name in the Filters menu. Put / or \ in it to place it in submenus."/>
             <Button x:Name="groupPickButton" Grid.Column="2" Content="Pick folder" MinHeight="30" Padding="10,0" Margin="6,0,0,0" Click="GroupPick_Click"
                     ToolTip="Start the name with an existing menu folder"/>
@@ -76,7 +76,7 @@
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" MinHeight="30" VerticalContentAlignment="Center"
+                                        <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding ValueHint}" MinHeight="30" VerticalContentAlignment="Center"
                                                  Visibility="{Binding ShowValueBox, Converter={StaticResource BoolToVis}}"
                                                  ToolTip="{Binding ValueHint}"/>
                                         <Button MinHeight="30" HorizontalContentAlignment="Left" Padding="8,0" Click="PresetButton_Click"
@@ -88,7 +88,7 @@
                                                 Visibility="{Binding ShowBlockPicker, Converter={StaticResource BoolToVis}}">
                                             <TextBlock Text="{Binding BlockLabel}" TextTrimming="CharacterEllipsis"/>
                                         </Button>
-                                        <TextBox Grid.Column="1" Width="170" Margin="6,0,0,0" Text="{Binding Extra, UpdateSourceTrigger=PropertyChanged}"
+                                        <TextBox Grid.Column="1" Width="170" Margin="6,0,0,0" Text="{Binding Extra, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding ExtraHint}"
                                                  MinHeight="30" VerticalContentAlignment="Center"
                                                  Visibility="{Binding ShowExtra, Converter={StaticResource BoolToVis}}"
                                                  ToolTip="{Binding ExtraHint}"/>
@@ -113,9 +113,9 @@
                                 <StackPanel Orientation="Horizontal" Margin="206,4,0,0"
                                             Visibility="{Binding ShowMarkers, Converter={StaticResource BoolToVis}}">
                                     <TextBlock Text="Block starts with" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                    <TextBox Width="130" MinHeight="30" VerticalContentAlignment="Center" Text="{Binding BlockStart, UpdateSourceTrigger=PropertyChanged}"/>
+                                    <TextBox Width="130" MinHeight="30" VerticalContentAlignment="Center" AutomationProperties.Name="Block starts with" Text="{Binding BlockStart, UpdateSourceTrigger=PropertyChanged}"/>
                                     <TextBlock Text="and ends with" VerticalAlignment="Center" Margin="12,0,6,0"/>
-                                    <TextBox Width="130" MinHeight="30" VerticalContentAlignment="Center" Text="{Binding BlockEnd, UpdateSourceTrigger=PropertyChanged}"/>
+                                    <TextBox Width="130" MinHeight="30" VerticalContentAlignment="Center" AutomationProperties.Name="Block ends with" Text="{Binding BlockEnd, UpdateSourceTrigger=PropertyChanged}"/>
                                 </StackPanel>
 
                                 <!-- the power options, hidden until asked for -->
@@ -163,8 +163,8 @@
             </Grid.RowDefinitions>
             <TextBlock Text="Sample text (type or paste)" FontWeight="SemiBold" Margin="0,0,0,4"/>
             <TextBlock Grid.Column="2" Text="Result after this filter" FontWeight="SemiBold" Margin="0,0,0,4"/>
-            <TextBox x:Name="sampleBox" Grid.Row="1" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
-            <TextBox x:Name="resultBox" Grid.Row="1" Grid.Column="2" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+            <TextBox x:Name="sampleBox" AutomationProperties.Name="Sample text" Grid.Row="1" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+            <TextBox x:Name="resultBox" AutomationProperties.Name="Result after this filter" Grid.Row="1" Grid.Column="2" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
                      VerticalScrollBarVisibility="Auto"/>
         </Grid>
 

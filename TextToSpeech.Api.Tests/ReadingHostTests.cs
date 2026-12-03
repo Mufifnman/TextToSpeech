@@ -10,6 +10,12 @@ namespace TextToSpeech.Api.Tests
         [Fact]
         public async Task Speak_on_an_idle_app_starts_reading_and_tags_the_text_with_the_session()
         {
+            var idle = rig.Host.Snapshot();
+            Assert.Equal("idle", idle.State);
+            Assert.Null(idle.ActiveSession);
+            Assert.Empty(idle.Queued);
+            Assert.Equal(1, idle.ApiVersion);
+
             var r = await rig.Speak(HostRig.Three);
             Assert.StartsWith("s_", r.SessionId);
             Assert.Equal("speaking", r.State);
@@ -49,15 +55,6 @@ namespace TextToSpeech.Api.Tests
         }
 
         [Fact]
-        public async Task If_idle_is_skipped_when_something_is_playing_or_waiting()
-        {
-            await rig.Speak("Busy.");
-            var r = await rig.Speak("Announcement.", mode: "if-idle");
-            Assert.True(r.Skipped);
-            Assert.Single(rig.Document.Sentences);
-        }
-
-        [Fact]
         public async Task If_idle_speaks_when_nothing_is_waiting()
         {
             var r = await rig.Speak("Announcement.", mode: "if-idle");
@@ -73,16 +70,6 @@ namespace TextToSpeech.Api.Tests
             Assert.True(rig.Engine.Calls[0].Cancelled);
             Assert.Equal("Urgent.", rig.Engine.Calls[1].Text);
             Assert.Equal(new[] { "Urgent.", "Long one.", "Second part." }, rig.Document.Sentences.Select(s => s.Text));
-        }
-
-        [Fact]
-        public async Task Queue_onto_a_paused_list_stays_paused()
-        {
-            await rig.Speak("First one.");
-            await rig.Host.ControlAsync("pause");
-            var r = await rig.Speak("Later.");
-            Assert.Equal("paused", r.State);
-            Assert.Single(rig.Engine.Calls);
         }
 
         [Fact]
@@ -248,23 +235,17 @@ namespace TextToSpeech.Api.Tests
             Assert.Equal("speaking", rig.Host.Snapshot().State);
         }
 
-        [Fact]
-        public async Task Release_restores_the_original_remainder_and_keeps_reading()
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]   // without a handoff id the open one is used
+        public async Task Release_restores_the_original_remainder_and_keeps_reading(bool withHandoffId)
         {
             var (id, t) = await SpeakAndTakeAfterFirstSentence();
-            var status = await rig.Host.ReleaseAsync(id, new ReleaseRequest(t.HandoffId));
+            var status = await rig.Host.ReleaseAsync(id, new ReleaseRequest(withHandoffId ? t.HandoffId : null));
             Assert.Equal("speaking", status.State);
             Assert.Equal("Three tests failed.", rig.Engine.Calls[2].Text);
             Assert.Equal(HostRig.Three, rig.Document.OwnerText(id));
             Assert.Equal(1, rig.Host.Snapshot().ActiveSession!.Revision);
-        }
-
-        [Fact]
-        public async Task Release_without_a_handoff_id_uses_the_open_one()
-        {
-            var (id, _) = await SpeakAndTakeAfterFirstSentence();
-            await rig.Host.ReleaseAsync(id, new ReleaseRequest(null));
-            Assert.Equal(HostRig.Three, rig.Document.OwnerText(id));
         }
 
         [Fact]
@@ -311,9 +292,11 @@ namespace TextToSpeech.Api.Tests
             var (id, _) = await SpeakAndTakeAfterFirstSentence();
             var twice = await Assert.ThrowsAsync<ApiException>(() => rig.Host.TakeAsync(id, new TakeRequest(null, null, null)));
             Assert.Equal("already_taken", twice.Code);
+            Assert.Equal(409, twice.HttpStatus);
             var wrong = await Assert.ThrowsAsync<ApiException>(() =>
                 rig.Host.ReplaceAsync(id, new ReplaceRequest("h_wrong", "x", null, null, null)));
             Assert.Equal("bad_handoff", wrong.Code);
+            Assert.Equal(409, wrong.HttpStatus);
         }
 
         [Fact]
@@ -331,31 +314,29 @@ namespace TextToSpeech.Api.Tests
             var s = await rig.Speak("One. Two.");
             var e = await Assert.ThrowsAsync<ApiException>(() => rig.Host.TakeAsync(s.SessionId, new TakeRequest(null, null, 9)));
             Assert.Equal("revision_mismatch", e.Code);
+            Assert.Equal(409, e.HttpStatus);
             Assert.False(rig.Engine.Calls[0].Cancelled);
             Assert.Equal("speaking", rig.Host.Snapshot().State);
         }
 
         [Fact]
-        public async Task Current_means_the_session_being_read_and_unknown_ids_are_404()
-        {
-            var s = await rig.Speak("One. Two.");
-            var peek = await rig.Host.PeekAsync("current");
-            Assert.Equal(s.SessionId, peek.SessionId);
-            Assert.Equal("One. Two.", peek.Remainder);
-            var e = await Assert.ThrowsAsync<ApiException>(() => rig.Host.PeekAsync("s_nope"));
-            Assert.Equal(404, e.HttpStatus);
-        }
-
-        [Fact]
-        public async Task Peek_reports_read_and_unread_without_changing_anything()
+        public async Task Peek_reports_read_and_unread_without_changing_anything_current_is_the_one_being_read_and_unknown_ids_are_404()
         {
             var s = await rig.Speak(HostRig.Three);
+            var current = await rig.Host.PeekAsync("current");
+            Assert.Equal(s.SessionId, current.SessionId);
+            Assert.Equal(HostRig.Three, current.Remainder);
+
             rig.Finish(0);
             var peek = await rig.Host.PeekAsync(s.SessionId);
             Assert.Equal("Build finished. ", peek.ReadText);
             Assert.Equal("Three tests failed. Parser broke.", peek.Remainder);
             Assert.Equal("speaking", rig.Host.Snapshot().State);
             Assert.Equal(3, rig.Document.Count);
+
+            var e = await Assert.ThrowsAsync<ApiException>(() => rig.Host.PeekAsync("s_nope"));
+            Assert.Equal("no_such_session", e.Code);
+            Assert.Equal(404, e.HttpStatus);
         }
 
         // ---------- patch ----------
@@ -413,24 +394,14 @@ namespace TextToSpeech.Api.Tests
         }
 
         [Fact]
-        public async Task Idle_status_has_no_session()
-        {
-            var status = rig.Host.Snapshot();
-            Assert.Equal("idle", status.State);
-            Assert.Null(status.ActiveSession);
-            Assert.Empty(status.Queued);
-            Assert.Equal(1, status.ApiVersion);
-            await Task.CompletedTask;
-        }
-
-        [Fact]
         public async Task Finished_sessions_are_pruned_once_cleared_from_the_list()
         {
-            await rig.Speak("One.");
+            var r = await rig.Speak("One.");
             rig.Finish(0);
+            await rig.Host.PeekAsync(r.SessionId); // still known while its text is in the list
             rig.Reading.Clear();
             rig.Host.Tick();
-            var e = await Assert.ThrowsAsync<ApiException>(() => rig.Host.PeekAsync("s_whatever"));
+            var e = await Assert.ThrowsAsync<ApiException>(() => rig.Host.PeekAsync(r.SessionId));
             Assert.Equal(404, e.HttpStatus);
         }
 

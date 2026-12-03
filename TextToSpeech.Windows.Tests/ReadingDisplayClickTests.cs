@@ -9,7 +9,7 @@ namespace TextToSpeech.Windows.Tests;
 public class ReadingDisplayClickTests
 {
     [Fact]
-    public void ClickingAWord_DoesNotThrow_AndIsNotAScrollBar()
+    public void ClickingAWord_DoesNotThrow_AndIsNotAScrollBar_ButAScrollBarIsRecognised()
     {
         // A word is a Run (a ContentElement, not a Visual). The click handler walks up from it.
         Sta.Run(() =>
@@ -19,12 +19,7 @@ public class ReadingDisplayClickTests
             block.Inlines.Add(word);
 
             Assert.False(ReadingDisplay.IsInScrollBar(word));
+            Assert.True(ReadingDisplay.IsInScrollBar(new ScrollBar()));
         });
-    }
-
-    [Fact]
-    public void AScrollBarIsRecognised()
-    {
-        Sta.Run(() => Assert.True(ReadingDisplay.IsInScrollBar(new ScrollBar())));
     }
 }

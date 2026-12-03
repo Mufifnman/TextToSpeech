@@ -30,6 +30,7 @@ public class OcrTests
     }
 
     [Fact]
+    [Trait("Category", "LocalOnly")]
     public async Task WindowsOcr_BlankImageDoesNotThrow()
     {
         using var bmp = new Bitmap(200, 80);

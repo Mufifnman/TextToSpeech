@@ -7,11 +7,8 @@ namespace TextToSpeech.Api.Tests
     {
         private readonly ApiSecurity security = new(Req.Token, Req.Port);
 
-        [Fact]
-        public void Valid_request_passes() =>
-            Assert.Null(security.Check(Req.Make("GET", "/v1/status")));
-
         [Theory]
+        [InlineData("127.0.0.1:47821")]
         [InlineData("localhost:47821")]
         [InlineData("[::1]:47821")]
         [InlineData("LOCALHOST:47821")]
@@ -22,6 +19,10 @@ namespace TextToSpeech.Api.Tests
         [InlineData("evil.example:47821")]
         [InlineData("127.0.0.1:1")]
         [InlineData("127.0.0.1")]
+        [InlineData("127.0.0.2:47821")]
+        [InlineData("0.0.0.0:47821")]
+        [InlineData("localhost.evil.com:47821")]
+        [InlineData("")]
         [InlineData(null)]
         public void Other_hosts_are_rejected_for_dns_rebinding(string? host)
         {
@@ -30,22 +31,32 @@ namespace TextToSpeech.Api.Tests
             Assert.Equal("forbidden_host", Req.ErrorCode(r));
         }
 
-        [Fact]
-        public void Any_origin_header_is_rejected()
+        [Theory]
+        [InlineData("http://localhost:3000")]
+        [InlineData("null")]
+        [InlineData("http://127.0.0.1:47821")]
+        [InlineData("")]
+        public void Any_origin_header_is_rejected(string origin)
         {
-            var r = security.Check(Req.Make("GET", "/v1/status", origin: "http://localhost:3000"));
+            var r = security.Check(Req.Make("GET", "/v1/status", origin: origin));
             Assert.Equal(403, r!.Status);
             Assert.Equal("forbidden_origin", Req.ErrorCode(r));
         }
 
         [Theory]
         [InlineData(null)]
-        [InlineData("wrong")]
-        [InlineData("test-token-extra")]
-        [InlineData("")]
-        public void Missing_or_wrong_token_is_401(string? token)
+        [InlineData("Bearer wrong")]
+        [InlineData("Bearer test-token-extra")]
+        [InlineData("Bearer")]
+        [InlineData("Bearer ")]
+        [InlineData("Bearer TEST-TOKEN")]   // the token is case-sensitive
+        [InlineData("Bearer test-toke")]
+        [InlineData("Basic dGVzdA==")]
+        public void Missing_or_wrong_token_is_401(string? authorization)
         {
-            var r = security.Check(Req.Make("GET", "/v1/status", token: token));
+            var headers = new Dictionary<string, string> { ["Host"] = "127.0.0.1:" + Req.Port };
+            if (authorization != null) headers["Authorization"] = authorization;
+            var r = security.Check(new ApiRequest("GET", "/v1/status", null, headers, null));
             Assert.Equal(401, r!.Status);
         }
 
