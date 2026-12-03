@@ -10,7 +10,7 @@
 	<key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
 	<key>CFBundlePackageType</key><string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
 	<key>CFBundleShortVersionString</key><string>1.0</string>
-	<key>CFBundleVersion</key><string>1</string>
+	<key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key><true/>
 	<key>UILaunchScreen</key><dict/>
 	<key>UIBackgroundModes</key><array><string>audio</string></array>
@@ -20,8 +20,9 @@
 	<key>NSAppTransportSecurity</key>
 	<!-- Personal, self-hosted tool: it talks only to the user's own relay over a private network (LAN or Tailscale/WireGuard).
 	     NSAllowsLocalNetworking covers LAN and .local names but not Tailscale's 100.64.0.0/10 addresses, and ATS cannot
-	     express IP ranges, so plain http is allowed app-wide. The relay token is the access control. Not for App Store use. -->
-	<dict><key>NSAllowsArbitraryLoads</key><true/><key>NSAllowsLocalNetworking</key><true/></dict>
+	     express IP ranges, so plain http is allowed app-wide. NSAllowsLocalNetworking is deliberately NOT set: with both keys
+	     present, iOS still applied ATS to non-local hosts (tested: testAppAllowsPlainHttpToNonLocalHosts). The relay token is the access control. Not for App Store use. -->
+	<dict><key>NSAllowsArbitraryLoads</key><true/></dict>
 	<key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
 	<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
 </dict>

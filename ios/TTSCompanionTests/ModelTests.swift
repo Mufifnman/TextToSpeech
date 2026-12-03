@@ -90,4 +90,27 @@ final class ModelTests: XCTestCase {
         XCTAssertFalse(noNet.contains("Local Network"))
         XCTAssertTrue(AddressFailure.describe(URLError(.timedOut), url: url).reason.contains("Tailscale"))
     }
+
+    func testTailscaleRowBuildsAndErrorsCarryRawCodes() {
+        let row = RelayRow(scheme: "http", host: "100.122.141.60", port: "47900")
+        XCTAssertEqual(row.url?.absoluteString, "http://100.122.141.60:47900")   // no pre-flight rejection of 100.x
+        let url = row.url!
+        let ats = AddressFailure.describe(URLError(.appTransportSecurityRequiresSecureConnection), url: url).reason
+        XCTAssertTrue(ats.contains("NSURLErrorDomain -1022"), ats)
+        XCTAssertTrue(AddressFailure.describe(URLError(.notConnectedToInternet), url: url).reason.contains("NSURLErrorDomain -1009"))
+        XCTAssertTrue(AddressFailure.describe(URLError(.timedOut), url: url).reason.contains("NSURLErrorDomain -1001"))
+        XCTAssertTrue(AddressFailure.describe(URLError(.secureConnectionFailed), url: url).reason.contains("-1200"))
+        XCTAssertFalse(AddressFailure.describe(nil, status: 401, url: url).reason.contains("NSURLErrorDomain"))
+    }
+    /// The test host is the app, so this uses the app's real App Transport Security settings.
+    func testAppAllowsPlainHttpToNonLocalHosts() async throws {
+        var r = URLRequest(url: URL(string: "http://neverssl.com/")!, timeoutInterval: 15)
+        r.httpMethod = "GET"
+        do {
+            _ = try await URLSession.shared.data(for: r)
+        } catch let e as URLError {
+            if e.code == .notConnectedToInternet || e.code == .timedOut || e.code == .cannotFindHost { throw XCTSkip("no internet here: \(e.code.rawValue)") }
+            XCTAssertNotEqual(e.code, .appTransportSecurityRequiresSecureConnection, "ATS blocked plain http even with NSAllowsArbitraryLoads")
+        }
+    }
 }

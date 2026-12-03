@@ -83,6 +83,7 @@ struct SettingsView: View {
             }
             Section("Token") { RevealableSecretField("Token", text: $model.token) }
             if let e = model.error { Section("Last connection result") { Text(e).font(.caption).textSelection(.enabled) } }
+            Section("About") { Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") (build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"))").font(.caption).foregroundStyle(.secondary) }
         }
     }
 }

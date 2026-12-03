@@ -112,7 +112,20 @@ struct AddressFailure {
     let reason: String
     var line: String { "\(address): \(reason)" }
 
+    /// "(NSURLErrorDomain -1022)" style tag so the real error is never hidden behind friendly wording.
+    static func rawTag(_ error: Error?) -> String {
+        guard let e = error as NSError? else { return "" }
+        var tag = "\(e.domain) \(e.code)"
+        if let u = e.userInfo[NSUnderlyingErrorKey] as? NSError { tag += ", underlying \(u.domain) \(u.code)" }
+        return " (\(tag))"
+    }
+
     static func describe(_ error: Error?, status: Int? = nil, url: URL) -> AddressFailure {
+        let f = describeFriendly(error, status: status, url: url)
+        return AddressFailure(address: f.address, reason: f.reason + rawTag(error))
+    }
+
+    private static func describeFriendly(_ error: Error?, status: Int? = nil, url: URL) -> AddressFailure {
         let address = url.host.map { h in url.port.map { "\(url.scheme ?? "http")://\(h):\($0)" } ?? "\(url.scheme ?? "http")://\(h)" } ?? url.absoluteString
         if let status {
             switch status {
