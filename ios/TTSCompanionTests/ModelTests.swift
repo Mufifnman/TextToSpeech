@@ -211,4 +211,10 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(RetentionOption.nearest(5), .sixHours)
         XCTAssertEqual(RetentionOption.nearest(1000), .week)
     }
+
+    func testVoiceHelpTextNamesTheExactPath() {
+        XCTAssertEqual(VoiceHelp.pathText, "Better voices: Settings > Accessibility > Spoken Content > Voices > English, download a Premium voice")
+        XCTAssertTrue(VoiceHelp.pathText.hasSuffix(VoiceHelp.pathOnly))
+        XCTAssertFalse(VoiceHelp.pathText.contains("App-Prefs"))
+    }
 }

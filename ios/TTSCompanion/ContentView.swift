@@ -149,18 +149,19 @@ struct SettingsView: View {
                     }
                 }
                 if !hasBetterVoice {
-                    Button("Download better voices") {
-                        // Public API: opens this app's own page in iOS Settings. (None of 8 App-Prefs deep links worked on iOS 27.2.1.)
-                        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-                    }
-                }
-                Text("Settings > Accessibility > Spoken Content > Voices > English > download a Premium voice")
-                    .font(.caption).foregroundStyle(.secondary)
-                if !hasBetterVoice {
-                    Text("The button opens this app's page in iOS Settings (iOS does not let apps open Spoken Content directly). Go back one level, then follow the path above. When you return here the list and Automatic update by themselves.")
-                        .font(.caption2).foregroundStyle(.secondary)
+                    Text(VoiceHelp.pathText).font(.caption).textSelection(.enabled)
+                    Button("Copy path") { UIPasteboard.general.string = VoiceHelp.pathOnly }.font(.caption)
                 }
             }
+            Section {
+                Text("Local Network: to reach your relay on your home network, iOS must allow it under Settings > TTS Companion > Local Network. If it is off, addresses like 192.168.x.x time out or say \"blocked\".")
+                    .font(.caption).foregroundStyle(.secondary)
+                Text("Microphone and Speech Recognition (for spoken replies) are in the same page.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("Open app Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                }
+            } header: { Text("Permissions & help") }
             Section {
                 Picker("Delete read messages after", selection: retention) {
                     ForEach(RetentionOption.allCases) { Text($0.label).tag($0) }

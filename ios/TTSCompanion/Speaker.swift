@@ -153,3 +153,9 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         speakingId = nil; onFinish?(); onFinish = nil
     }
 }
+
+/// Plain help text for getting better voices. iOS gives apps no way to open Spoken Content > Voices directly.
+enum VoiceHelp {
+    static let pathOnly = "Settings > Accessibility > Spoken Content > Voices > English, download a Premium voice"
+    static let pathText = "Better voices: " + pathOnly
+}
