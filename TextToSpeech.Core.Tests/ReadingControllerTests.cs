@@ -229,7 +229,8 @@ namespace TextToSpeech.Core.Tests
             Assert.Equal(Windows, fellBackTo);
             Assert.Equal(Windows, rig.Controller.Voice);
             Assert.Equal("One two.", rig.FallbackEngine.Calls.Single().Text);
-            Assert.Contains("model missing", rig.Notices.Single());
+            Assert.Contains("is reading instead", rig.Notices.Single());
+            Assert.DoesNotContain("model missing", rig.Notices.Single());   // the raw error text can echo what was read: it goes to the log only
         }
 
         [Fact]
@@ -241,7 +242,8 @@ namespace TextToSpeech.Core.Tests
             rig.Controller.Play();
 
             Assert.False(rig.Controller.IsPlaying);
-            Assert.Contains("no audio device", rig.Notices.Single());
+            Assert.Contains("voice could not read that", rig.Notices.Single());
+            Assert.DoesNotContain("no audio device", rig.Notices.Single());
         }
 
         [Fact]
